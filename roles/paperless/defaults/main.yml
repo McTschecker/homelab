@@ -12,7 +12,9 @@ paperless_port: 8000
 paperless_image_webserver: "ghcr.io/paperless-ngx/paperless-ngx:latest"
 paperless_image_db: "docker.io/library/postgres:18"
 paperless_image_broker: "docker.io/valkey/valkey:9-alpine"
-paperless_image_tika: "docker.io/apache/tika:latest"
+# Tika 4.x hat die /tika/form-Endpoints entfernt, die Paperless (tika-client) nutzt
+# -> auf 3.x pinnen, bis Paperless Tika 4 unterstützt.
+paperless_image_tika: "docker.io/apache/tika:3.4.0.0"
 paperless_image_gotenberg: "docker.io/gotenberg/gotenberg:8"
 
 paperless_db_name: paperless

@@ -28,7 +28,9 @@ paperless_image_db: "docker.io/library/postgres:18"
 # renovate: datasource=docker depName=docker.io/valkey/valkey
 paperless_image_broker: "docker.io/valkey/valkey:9-alpine"
 # renovate: datasource=docker depName=docker.io/apache/tika
-paperless_image_tika: "docker.io/apache/tika:latest"
+# Tika 4.x hat die /tika/form-Endpoints entfernt, die Paperless (tika-client) nutzt
+# -> auf 3.x pinnen, bis Paperless Tika 4 unterstützt.
+paperless_image_tika: "docker.io/apache/tika:3.4.0.0"
 # renovate: datasource=docker depName=docker.io/gotenberg/gotenberg
 paperless_image_gotenberg: "docker.io/gotenberg/gotenberg:8"
 
@@ -61,3 +63,7 @@ backup_import_source_dir: "Documents"
 # kämen mit "*.{pdf,docx,doc,odt,jpg,jpeg,png,tif}" wieder dazu.
 backup_import_include: "*.{pdf,docx,doc,odt}"
 backup_import_batch_size: 100
+
+paperless_extra_env:
+  PAPERLESS_TASK_WORKERS: "2"
+  PAPERLESS_THREADS_PER_WORKER: "2"
