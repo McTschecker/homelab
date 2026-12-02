@@ -1,0 +1,27 @@
+---
+- name: Admin-User anlegen
+  ansible.builtin.user:
+    name: "{{ base_admin_user }}"
+    groups: [sudo]
+    append: true
+    shell: /bin/bash
+  register: base_admin_user_result
+
+- name: Passwortloses sudo (optional)
+  ansible.builtin.copy:
+    content: "{{ base_admin_user }} ALL=(ALL:ALL) NOPASSWD: ALL\n"
+    dest: /etc/sudoers.d/90-homelab-admin
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+  when: base_admin_passwordless_sudo
+
+- name: SSH-Härtung
+  ansible.builtin.template:
+    src: sshd-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/00-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart ssh

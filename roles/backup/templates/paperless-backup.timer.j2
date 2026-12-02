@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Tägliches Paperless-Backup
+
+[Timer]
+OnCalendar={{ backup_schedule }}
+RandomizedDelaySec=15min
+# Nach einem Neustart (LUKS erst manuell entsperrt) verpasste Läufe nachholen
+Persistent=true
+
+[Install]
+WantedBy=timers.target

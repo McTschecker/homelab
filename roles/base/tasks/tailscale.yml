@@ -1,0 +1,60 @@
+---
+- name: Tailscale-Repository-Schlüssel
+  ansible.builtin.get_url:
+    url: "https://pkgs.tailscale.com/stable/debian/{{ ansible_facts['distribution_release'] }}.noarmor.gpg"
+    dest: /usr/share/keyrings/tailscale-archive-keyring.gpg
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Tailscale-Repository
+  ansible.builtin.deb822_repository:
+    name: tailscale
+    types: [deb]
+    uris: https://pkgs.tailscale.com/stable/debian
+    suites: ["{{ ansible_facts['distribution_release'] }}"]
+    components: [main]
+    signed_by: /usr/share/keyrings/tailscale-archive-keyring.gpg
+
+- name: Tailscale installieren
+  ansible.builtin.apt:
+    name: tailscale
+    state: present
+    update_cache: true
+  # Im Check-Mode auf einem frischen Host ist das Repo noch nicht eingetragen.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Tailscaled starten
+  ansible.builtin.systemd_service:
+    name: tailscaled
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Tailscale-Status abfragen
+  ansible.builtin.command: tailscale status --json
+  register: base_tailscale_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Tailscale-Login-Zustand ermitteln
+  ansible.builtin.set_fact:
+    base_tailscale_running: >-
+      {{ base_tailscale_status.rc == 0
+         and (base_tailscale_status.stdout | from_json).BackendState == 'Running' }}
+
+- name: Auth-Key ist für den Login nötig
+  ansible.builtin.assert:
+    that: base_tailscale_auth_key | length > 0
+    fail_msg: "Tailscale ist nicht verbunden und base_tailscale_auth_key ist leer (vault_tailscale_auth_key)."
+    quiet: true
+  when: not base_tailscale_running
+
+- name: Tailscale verbinden
+  ansible.builtin.command:
+    argv: "{{ ['tailscale', 'up', '--auth-key=' ~ base_tailscale_auth_key,
+               '--hostname=' ~ base_tailscale_hostname] + base_tailscale_extra_args }}"
+  when: not base_tailscale_running
+  changed_when: true
+  no_log: true

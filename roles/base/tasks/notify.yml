@@ -1,0 +1,29 @@
+---
+- name: Webhook-Konfiguration (Secret)
+  ansible.builtin.template:
+    src: notify.env.j2
+    dest: /etc/homelab/notify.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Benachrichtigungs-Skripte installieren
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/bin/{{ item | regex_replace('\\.sh$', '') }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - homelab-notify.sh
+    - homelab-notify-failure.sh
+
+- name: OnFailure-Template-Unit
+  ansible.builtin.copy:
+    src: homelab-notify-failure@.service
+    dest: /etc/systemd/system/homelab-notify-failure@.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload systemd

@@ -1,0 +1,51 @@
+---
+# Basis-Härtung für alle VMs: User/SSH, Firewall, Updates, Tailscale, LUKS/TRIM, Benachrichtigung
+- name: Basis für alle VMs
+  hosts: vms
+  become: true
+
+  pre_tasks:
+    # include_vars statt vars_files: wird erst zur Laufzeit entschlüsselt, nicht beim
+    # Syntax-Check (ansible-lint läuft so ohne Vault-Passwort).
+    - name: Secrets laden (secrets.yml)
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../secrets.yml"
+      no_log: true
+      tags: [always]
+
+    - name: Sicherstellen, dass keine Platzhalter mehr gesetzt sind
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.vars', item) | string) is not search('CHANGEME')
+        fail_msg: "Variable '{{ item }}' enthält noch den Platzhalter CHANGEME (group_vars/all.yml, host_vars/ oder secrets.yml)."
+        quiet: true
+      tags: [always]
+      loop:
+        - base_admin_ssh_pubkeys
+        - base_tailscale_tailnet
+        - base_tailscale_auth_key
+        - base_notify_webhook_url
+
+  roles:
+    - role: base
+      tags: [base]
+
+  # Beim Bootstrap läuft die Verbindung über die LAN-IP. Nach dem Aktivieren der
+  # Firewall ist SSH nur noch über Tailscale erlaubt; daher hier umschalten, damit
+  # die folgenden Plays (z.B. paperless.yml) im selben Lauf weiterarbeiten.
+  post_tasks:
+    - name: Verbindung auf Tailscale umstellen (nach Bootstrap)
+      ansible.builtin.set_fact:
+        ansible_host: "{{ inventory_hostname }}"
+      when: homelab_bootstrap | default(false) | bool
+      tags: [always]
+
+    - name: SSH-Verbindung neu aufbauen
+      ansible.builtin.meta: reset_connection
+      tags: [always]
+
+    - name: Auf Erreichbarkeit über Tailscale warten
+      ansible.builtin.wait_for_connection:
+        timeout: 120
+      when: homelab_bootstrap | default(false) | bool
+      tags: [always]

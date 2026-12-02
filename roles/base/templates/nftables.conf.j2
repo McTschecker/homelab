@@ -1,0 +1,27 @@
+#!/usr/sbin/nft -f
+# {{ ansible_managed }}
+#
+# Bewusst KEIN "flush ruleset": Docker und Tailscale pflegen eigene Tabellen,
+# die beim Reload erhalten bleiben müssen. Nur die eigene Tabelle wird ersetzt.
+
+table inet hostfw
+delete table inet hostfw
+
+table inet hostfw {
+    chain input {
+        type filter hook input priority filter; policy drop;
+
+        ct state established,related accept
+        ct state invalid drop
+        iif "lo" accept
+
+        meta l4proto icmp accept
+        meta l4proto ipv6-icmp accept
+
+        # Tailscale-Direktverbindungen (ausgehend initiiert, keine Portfreigabe nötig)
+        udp dport 41641 accept
+
+        # Dienste nur über das Tailnet: SSH, Paperless via `tailscale serve`
+        iifname "tailscale0" tcp dport { {{ base_firewall_tailnet_tcp_ports | join(', ') }} } accept
+    }
+}

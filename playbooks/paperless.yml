@@ -1,0 +1,38 @@
+---
+# Paperless-ngx inkl. Backup und Auto-Update. Setzt playbooks/base.yml voraus.
+- name: Paperless-ngx
+  hosts: paperless
+  become: true
+
+  pre_tasks:
+    # include_vars statt vars_files: wird erst zur Laufzeit entschlüsselt, nicht beim
+    # Syntax-Check (ansible-lint läuft so ohne Vault-Passwort).
+    - name: Secrets laden (secrets.yml)
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../secrets.yml"
+      no_log: true
+      tags: [always]
+
+    - name: Sicherstellen, dass keine Platzhalter mehr gesetzt sind
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.vars', item) | string) is not search('CHANGEME')
+        fail_msg: "Variable '{{ item }}' enthält noch den Platzhalter CHANGEME (group_vars/all.yml, host_vars/ oder secrets.yml)."
+        quiet: true
+      tags: [always]
+      loop:
+        - paperless_url
+        - paperless_secret_key
+        - paperless_db_password
+        - paperless_admin_password
+        - backup_nextcloud_url
+        - backup_nextcloud_app_password
+        - backup_restic_password
+
+  roles:
+    - role: docker
+      tags: [docker]
+    - role: paperless
+      tags: [paperless]
+    - role: backup
+      tags: [backup]

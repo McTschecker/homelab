@@ -1,0 +1,99 @@
+---
+- name: Backup-Variablen prüfen
+  ansible.builtin.assert:
+    that:
+      - backup_nextcloud_url is match('^https://')
+      - backup_nextcloud_user | length > 0
+      - backup_nextcloud_app_password | length > 0
+      - backup_restic_password | length > 0
+      - "\"'\" not in backup_restic_password"
+    fail_msg: "backup_nextcloud_url (https), backup_nextcloud_user, backup_nextcloud_app_password und backup_restic_password müssen gesetzt sein."
+    quiet: true
+
+- name: Restic und rclone installieren
+  ansible.builtin.apt:
+    name: [restic, rclone]
+    state: present
+
+- name: Restic-Passwort
+  ansible.builtin.copy:
+    content: "{{ backup_restic_password }}"
+    dest: /etc/homelab/restic.password
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Backup-Konfiguration
+  ansible.builtin.template:
+    src: backup.env.j2
+    dest: /etc/homelab/backup.env
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Rclone-Remotes
+  ansible.builtin.import_tasks: rclone.yml
+
+- name: Skripte installieren
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/local/sbin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - paperless-backup.sh
+    - paperless-backup-check.sh
+    - paperless-restic
+    - import-from-nextcloud.sh
+
+- name: Restic-Repository prüfen
+  ansible.builtin.command: /usr/local/sbin/paperless-restic cat config
+  register: backup_restic_repo
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+# rc 0 = Repo vorhanden, rc 10 = Repo existiert noch nicht (restic >= 0.17)
+- name: Restic-Repository erreichbar
+  ansible.builtin.assert:
+    that: backup_restic_repo.rc in [0, 10]
+    fail_msg: >-
+      restic kann das Repository {{ backup_restic_repository }} nicht öffnen.
+      {% if '401' in backup_restic_repo.stderr | default('') %}Nextcloud meldet 401 Unauthorized: User-ID
+      '{{ backup_nextcloud_user }}' und/oder App-Passwort (vault_nextcloud_backup_app_password) stimmen nicht.
+      Test: curl -u {{ backup_nextcloud_user }} -X PROPFIND {{ backup_nextcloud_url }}/remote.php/dav/files/{{ backup_nextcloud_user }}/
+      (207 = ok).{% else %}Fehler: {{ backup_restic_repo.stderr | default('') | trim }}{% endif %}
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Restic-Repository initialisieren
+  ansible.builtin.command: /usr/local/sbin/paperless-restic init
+  when: backup_restic_repo.rc == 10
+  changed_when: true
+
+- name: Systemd-Units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - paperless-backup.service
+    - paperless-backup.timer
+    - paperless-backup-check.service
+    - paperless-backup-check.timer
+  register: backup_units
+
+- name: Backup-Timer
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    daemon_reload: "{{ backup_units.changed }}"
+    enabled: "{{ backup_timers_enabled }}"
+    state: "{{ 'started' if backup_timers_enabled else 'stopped' }}"
+  loop:
+    - paperless-backup.timer
+    - paperless-backup-check.timer
+  ignore_errors: "{{ ansible_check_mode }}"

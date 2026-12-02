@@ -1,0 +1,42 @@
+---
+# =============================================================================
+# Homelab-weite Einstellungen, gültig für alle Hosts.
+# Host-spezifisches gehört nach host_vars/<host>.yml (hat Vorrang).
+# Secrets stehen ausschließlich in secrets.yml (vault_*) und werden hier referenziert.
+# Alles mit CHANGEME muss vor dem ersten Lauf angepasst werden.
+# =============================================================================
+
+# --- Basis (Rolle base, läuft auf allen Linux-Hosts) -------------------------
+base_timezone: Europe/Berlin
+base_admin_user: lisa
+base_admin_ssh_pubkeys:
+# true = sudo ohne Passwort (bequem, v.a. für ansible-pull). Standard: sudo mit Passwort (-K).
+base_admin_passwordless_sudo: true
+# Wurzeldateisystem muss auf LUKS liegen; das Playbook bricht sonst ab.
+base_luks_required: true
+
+# --- Tailscale ---------------------------------------------------------------
+# Tailnet-DNS-Name aus der Admin-Konsole (DNS-Seite), z.B. tail1a2b3c.ts.net
+base_tailscale_tailnet: "tail807f9c.ts.net"
+# Wiederverwendbarer, getaggter Auth-Key für alle Server
+base_tailscale_auth_key: "{{ vault_tailscale_auth_key }}"
+# Zusätzliche Argumente für `tailscale up`, z.B. ["--advertise-tags=tag:server"]
+base_tailscale_extra_args: []
+
+# --- Benachrichtigungen (Home-Assistant-Webhook) -----------------------------
+base_notify_webhook_url: "{{ vault_notify_webhook_url }}"
+
+# --- Offsite-Backup: Nextcloud (Hetzner) -------------------------------------
+# Ein eigener Nextcloud-User nur für Backups; jeder Dienst bekommt darunter ein
+# eigenes restic-Repo (backup_restic_repository in host_vars) mit eigenem Passwort.
+backup_nextcloud_url: "https://nxc.darkladen.de"
+backup_nextcloud_user: paperless-ngx-backup
+backup_nextcloud_app_password: "{{ vault_nextcloud_backup_app_password }}"
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 12
+backup_schedule: "*-*-* 02:30:00"
+backup_check_schedule: "Sun *-*-* 05:30:00"
+backup_check_subset: "5%"
+# Beim Disaster-Recovery bzw. in einer Restore-Test-VM auf false setzen.
+backup_timers_enabled: true

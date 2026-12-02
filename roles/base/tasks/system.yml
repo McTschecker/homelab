@@ -1,0 +1,64 @@
+---
+- name: Zeitzone setzen
+  ansible.builtin.file:
+    src: "/usr/share/zoneinfo/{{ base_timezone }}"
+    dest: /etc/localtime
+    state: link
+    force: true
+
+- name: /etc/timezone schreiben
+  ansible.builtin.copy:
+    content: "{{ base_timezone }}\n"
+    dest: /etc/timezone
+    mode: "0644"
+
+- name: Basis-Pakete installieren
+  ansible.builtin.apt:
+    name: "{{ base_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: D-Bus läuft (für hostnamectl)
+  ansible.builtin.systemd_service:
+    name: dbus
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Hostname setzen
+  ansible.builtin.hostname:
+    name: "{{ base_hostname }}"
+    use: systemd
+  # Im Check-Mode auf einem frischen Host ist dbus evtl. noch nicht installiert.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Hostname in /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^127\.0\.1\.1\s'
+    line: "127.0.1.1 {{ base_hostname }}"
+    mode: "0644"
+
+- name: Konfigurationsverzeichnis für Homelab-Skripte
+  ansible.builtin.file:
+    path: /etc/homelab
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Verzeichnis für Shell-Bibliothek
+  ansible.builtin.file:
+    path: /usr/local/lib/homelab
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Shell-Bibliothek installieren
+  ansible.builtin.copy:
+    src: common.sh
+    dest: /usr/local/lib/homelab/common.sh
+    owner: root
+    group: root
+    mode: "0644"

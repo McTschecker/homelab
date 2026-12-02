@@ -1,0 +1,32 @@
+---
+# rclone-Remote "nextcloud": eigener Nextcloud-User nur für Backups + App-Passwort
+backup_nextcloud_url: ""
+backup_nextcloud_user: paperless-backup
+backup_nextcloud_app_password: ""
+
+backup_restic_repository: "rclone:nextcloud:Backups/paperless"
+backup_restic_password: ""
+# Fester Hostname in den Snapshots, damit "latest" auch nach einem Neuaufbau greift.
+backup_restic_host: paperless
+
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 12
+
+backup_schedule: "*-*-* 02:30:00"
+backup_check_schedule: "Sun *-*-* 05:30:00"
+backup_check_subset: "5%"
+backup_timers_enabled: true
+
+# Erstimport: rclone-Remote "nextcloud-import" mit dem eigenen Nextcloud-User
+backup_import_nextcloud_url: "{{ backup_nextcloud_url }}"
+backup_import_nextcloud_user: ""
+backup_import_nextcloud_app_password: ""
+backup_import_source_dir: ""
+backup_import_batch_size: 100
+backup_import_include: "*.{pdf,PDF,docx,doc,odt,jpg,jpeg,png,tif}"
+backup_import_exclude: "~$*"
+# Freier Platz (GB), der während des Imports mindestens übrig bleiben muss
+backup_import_min_free_gb: 5
+# Minuten ohne Fortschritt in consume/, nach denen der nächste Batch trotzdem startet
+backup_import_stall_minutes: 20

@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Wöchentliches Paperless-Update
+
+[Timer]
+OnCalendar={{ paperless_update_schedule }}
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

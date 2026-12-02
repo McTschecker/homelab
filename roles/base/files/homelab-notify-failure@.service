@@ -1,0 +1,10 @@
+# Managed by Ansible
+# Wird per OnFailure=homelab-notify-failure@%n.service von anderen Units ausgelöst.
+[Unit]
+Description=Fehlermeldung für %i senden
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/homelab-notify-failure %i

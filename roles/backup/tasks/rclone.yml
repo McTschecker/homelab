@@ -1,0 +1,88 @@
+---
+# rclone speichert Passwörter "obscured" mit zufälligem IV. Damit das Playbook
+# idempotent bleibt, wird der gespeicherte Wert per `rclone reveal` mit dem Vault
+# verglichen und ein Remote nur bei Abweichung neu geschrieben.
+
+- name: Rclone-Remotes zusammenstellen
+  ansible.builtin.set_fact:
+    backup_rclone_remotes: >-
+      {{ [{'name': 'nextcloud',
+           'url': backup_nextcloud_url ~ '/remote.php/dav/files/' ~ backup_nextcloud_user,
+           'user': backup_nextcloud_user,
+           'pass': backup_nextcloud_app_password}]
+         + ([{'name': 'nextcloud-import',
+              'url': backup_import_nextcloud_url ~ '/remote.php/dav/files/' ~ backup_import_nextcloud_user,
+              'user': backup_import_nextcloud_user,
+              'pass': backup_import_nextcloud_app_password}]
+            if (backup_import_nextcloud_user | length > 0 and backup_import_nextcloud_app_password | length > 0)
+            else []) }}
+  no_log: true
+
+- name: Rclone.conf anlegen (0600)
+  ansible.builtin.file:
+    path: /etc/homelab/rclone.conf
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+    modification_time: preserve
+    access_time: preserve
+
+- name: Bestehende rclone-Konfiguration lesen
+  ansible.builtin.command: rclone --config /etc/homelab/rclone.conf config dump
+  register: backup_rclone_dump
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Bestehende Remotes parsen
+  ansible.builtin.set_fact:
+    backup_rclone_current: "{{ (backup_rclone_dump.stdout | from_json) if backup_rclone_dump.rc == 0 else {} }}"
+  no_log: true
+
+- name: Gespeicherte Passwörter entschlüsseln
+  ansible.builtin.command:
+    argv: [rclone, reveal, "{{ backup_rclone_current[item.name].pass }}"]
+  loop: "{{ backup_rclone_remotes }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (backup_rclone_current[item.name] | default({})).pass is defined
+  register: backup_rclone_reveal
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Rclone-Remotes anlegen bzw. aktualisieren
+  ansible.builtin.command:
+    argv:
+      - rclone
+      - --config
+      - /etc/homelab/rclone.conf
+      - config
+      - create
+      - "{{ item.0.name }}"
+      - webdav
+      - "url={{ item.0.url }}"
+      - vendor=nextcloud
+      - "user={{ item.0.user }}"
+      - "pass={{ item.0.pass }}"
+      - --obscure
+      - --non-interactive
+  loop: "{{ backup_rclone_remotes | zip(backup_rclone_reveal.results) | list }}"
+  loop_control:
+    label: "{{ item.0.name }}"
+  when: >-
+    (backup_rclone_current[item.0.name] | default({})).get('url') != item.0.url
+    or (backup_rclone_current[item.0.name] | default({})).get('vendor') != 'nextcloud'
+    or (backup_rclone_current[item.0.name] | default({})).get('user') != item.0.user
+    or (item.1.stdout | default('')) != item.0.pass
+  changed_when: true
+  no_log: true
+
+- name: Import-Remote entfernen, wenn kein Import konfiguriert ist
+  ansible.builtin.command: rclone --config /etc/homelab/rclone.conf config delete nextcloud-import
+  when:
+    - "'nextcloud-import' in backup_rclone_current"
+    - backup_rclone_remotes | selectattr('name', 'equalto', 'nextcloud-import') | list | length == 0
+  changed_when: true

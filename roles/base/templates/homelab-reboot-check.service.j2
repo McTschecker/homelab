@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Prüfen, ob ein Neustart nötig ist, und ggf. benachrichtigen
+OnFailure=homelab-notify-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-reboot-check.sh

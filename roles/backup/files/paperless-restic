@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# paperless-restic – restic mit der Paperless-Backup-Konfiguration aufrufen.
+# Beispiele:
+#   sudo paperless-restic snapshots
+#   sudo paperless-restic restore latest --host paperless --target / --include /srv/paperless
+set -euo pipefail
+
+# shellcheck source=roles/base/files/common.sh
+. /usr/local/lib/homelab/common.sh
+
+pi_require_root
+pi_load_env backup.env
+
+exec restic "$@"

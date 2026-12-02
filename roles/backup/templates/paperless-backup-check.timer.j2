@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Wöchentliche Prüfung des restic-Repos
+
+[Timer]
+OnCalendar={{ backup_check_schedule }}
+RandomizedDelaySec=15min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

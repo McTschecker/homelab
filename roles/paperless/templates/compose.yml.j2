@@ -1,0 +1,83 @@
+# {{ ansible_managed }}
+# Basis: offizielle Compose-Variante postgres + tika von paperless-ngx.
+# Secrets kommen aus .env (Interpolation bzw. env_file), nicht aus dieser Datei.
+{% set pg_major = paperless_image_db.split(':')[-1].split('-')[0].split('.')[0] | int %}
+name: paperless
+
+services:
+  broker:
+    image: {{ paperless_image_broker }}
+    restart: unless-stopped
+    volumes:
+      - {{ paperless_data_root }}/redis:/data
+
+  db:
+    image: {{ paperless_image_db }}
+    restart: unless-stopped
+    volumes:
+      # Ab Postgres 18 liegt PGDATA versioniert unter /var/lib/postgresql/<major>/docker
+      - {{ paperless_data_root }}/pgdata:{{ '/var/lib/postgresql' if pg_major >= 18 else '/var/lib/postgresql/data' }}
+    environment:
+      POSTGRES_DB: {{ paperless_db_name }}
+      POSTGRES_USER: {{ paperless_db_user }}
+      POSTGRES_PASSWORD: ${PAPERLESS_DBPASS:?}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U {{ paperless_db_user }} -d {{ paperless_db_name }}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  webserver:
+    image: {{ paperless_image_webserver }}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      broker:
+        condition: service_started
+      gotenberg:
+        condition: service_started
+      tika:
+        condition: service_started
+    ports:
+      # Nur lokal; erreichbar im Tailnet über `tailscale serve`.
+      - "127.0.0.1:{{ paperless_port }}:8000"
+    volumes:
+      - {{ paperless_data_root }}/data:/usr/src/paperless/data
+      - {{ paperless_data_root }}/media:/usr/src/paperless/media
+      - {{ paperless_data_root }}/export:/usr/src/paperless/export
+      - {{ paperless_data_root }}/consume:/usr/src/paperless/consume
+    env_file: .env
+
+  gotenberg:
+    image: {{ paperless_image_gotenberg }}
+    restart: unless-stopped
+    # Die Chromium-Route von Gotenberg wird für .eml-Dateien genutzt. Externe Inhalte
+    # (Tracking-Pixel, JavaScript) sollen nicht geladen werden.
+    command:
+      - "gotenberg"
+      - "--chromium-disable-javascript=true"
+      - "--chromium-allow-list=^file:///tmp/.*"
+
+  tika:
+    image: {{ paperless_image_tika }}
+    restart: unless-stopped
+{% if paperless_ai_enabled %}
+
+  paperless-ai:
+    image: {{ paperless_image_ai }}
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges=true
+    depends_on:
+      webserver:
+        condition: service_healthy
+    ports:
+      # Nur lokal; erreichbar im Tailnet über `tailscale serve` (Port {{ paperless_ai_https_port }}).
+      - "127.0.0.1:{{ paperless_ai_port }}:3000"
+    volumes:
+      - {{ paperless_data_root }}/ai:/app/data
+    env_file: ai.env
+{% endif %}

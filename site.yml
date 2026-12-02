@@ -1,0 +1,7 @@
+---
+# Gesamtes Homelab. Einzelne Teile: ansible-playbook playbooks/<name>.yml
+- name: Basis für alle VMs
+  ansible.builtin.import_playbook: playbooks/base.yml
+
+- name: Paperless-ngx
+  ansible.builtin.import_playbook: playbooks/paperless.yml

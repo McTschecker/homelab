@@ -1,0 +1,56 @@
+---
+- name: Unattended-upgrades aktivieren
+  ansible.builtin.copy:
+    src: 20auto-upgrades
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Unattended-upgrades auf Security-Updates beschränken, kein Auto-Reboot
+  ansible.builtin.template:
+    src: 52homelab-unattended-upgrades.j2
+    dest: /etc/apt/apt.conf.d/52homelab-unattended-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Needrestart nur auflisten, keine Dienste automatisch neu starten
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible
+      $nrconf{restart} = 'l';
+    dest: /etc/needrestart/conf.d/50-homelab.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Reboot-Check-Skript
+  ansible.builtin.copy:
+    src: homelab-reboot-check.sh
+    dest: /usr/local/sbin/homelab-reboot-check.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Reboot-Check systemd-Units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - homelab-reboot-check.service
+    - homelab-reboot-check.timer
+  notify: Reload systemd
+
+- name: Systemd neu laden
+  ansible.builtin.meta: flush_handlers
+
+- name: Reboot-Check-Timer aktivieren
+  ansible.builtin.systemd_service:
+    name: homelab-reboot-check.timer
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"

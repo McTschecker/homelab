@@ -1,0 +1,26 @@
+---
+# Die Firewall wird erst aktiviert, wenn Tailscale läuft. Bestehende
+# Verbindungen (auch eine Bootstrap-SSH-Sitzung über das LAN) bleiben offen;
+# neue SSH-Verbindungen sind danach nur noch über tailscale0 möglich.
+- name: Firewall nur mit laufendem Tailscale aktivieren
+  ansible.builtin.assert:
+    that: base_tailscale_running or ansible_check_mode
+    fail_msg: "Tailscale läuft nicht – Firewall wird nicht aktiviert, um eine Aussperrung zu vermeiden."
+    quiet: true
+
+- name: Nftables-Regeln
+  ansible.builtin.template:
+    src: nftables.conf.j2
+    dest: /etc/nftables.conf
+    owner: root
+    group: root
+    mode: "0755"
+    validate: /usr/sbin/nft -c -f %s
+  notify: Reload nftables
+
+- name: Nftables beim Boot laden
+  ansible.builtin.systemd_service:
+    name: nftables
+    enabled: true
+    state: started
+  ignore_errors: "{{ ansible_check_mode }}"

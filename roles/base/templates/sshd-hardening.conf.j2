@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+# Wird als erstes Drop-in geladen; bei sshd gilt der erste gesetzte Wert.
+# Erreichbarkeit nur über Tailscale wird per nftables erzwungen (kein ListenAddress,
+# damit sshd auch startet, bevor tailscale0 existiert).
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+AllowUsers {{ base_admin_user }}
+X11Forwarding no
+MaxAuthTries 3
+LoginGraceTime 30
+ClientAliveInterval 300
+ClientAliveCountMax 2

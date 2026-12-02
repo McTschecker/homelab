@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Verhindert, dass secrets.yml (oder *vault.yml) unverschlüsselt committet wird.
+# Aktivieren: git config core.hooksPath .githooks
+set -euo pipefail
+
+status=0
+while IFS= read -r -d '' file; do
+  case "$file" in
+    secrets.yml | *vault.yml)
+      if ! git show ":$file" | head -n1 | grep -qF "\$ANSIBLE_VAULT;"; then
+        echo "FEHLER: $file ist nicht mit ansible-vault verschlüsselt." >&2
+        status=1
+      fi
+      ;;
+  esac
+done < <(git diff --cached --name-only --diff-filter=ACM -z)
+
+exit "$status"

@@ -1,0 +1,51 @@
+---
+paperless_compose_dir: /opt/paperless
+paperless_data_root: /srv/paperless
+
+# Fester UID/GID, damit Dateirechte nach einem restic-Restore auf einer neuen VM passen.
+paperless_uid: 1100
+paperless_gid: 1100
+
+paperless_url: ""
+paperless_port: 8000
+
+paperless_image_webserver: "ghcr.io/paperless-ngx/paperless-ngx:latest"
+paperless_image_db: "docker.io/library/postgres:18"
+paperless_image_broker: "docker.io/valkey/valkey:9-alpine"
+paperless_image_tika: "docker.io/apache/tika:latest"
+paperless_image_gotenberg: "docker.io/gotenberg/gotenberg:8"
+
+paperless_db_name: paperless
+paperless_db_user: paperless
+paperless_db_password: ""
+paperless_secret_key: ""
+paperless_admin_user: admin
+paperless_admin_password: ""
+paperless_admin_mail: ""
+
+paperless_time_zone: Europe/Berlin
+paperless_ocr_language: deu+eng
+paperless_date_order: DMY
+paperless_consumer_recursive: true
+paperless_consumer_subdirs_as_tags: false
+# Weitere PAPERLESS_*-Variablen, z.B. {PAPERLESS_FILENAME_FORMAT: "{{ '{{ created_year }}/{{ correspondent }}/{{ title }}' }}"}
+paperless_extra_env: {}
+
+# Stack starten. Beim Disaster-Recovery zuerst false (Restore vor dem ersten Start).
+paperless_stack_started: true
+
+# Paperless per HTTPS im Tailnet bereitstellen (tailscale serve -> 127.0.0.1:port)
+paperless_tailscale_serve: true
+
+# Auto-Update
+paperless_update_enabled: true
+paperless_update_schedule: "Sun *-*-* 03:30:00"
+
+# Paperless-AI (KI-Tagging/Titel, Chat mit dem Archiv, lokale OCR). Anbieter, Modell,
+# Keys, OCR und RAG werden in der Weboberfläche konfiguriert (gespeichert in
+# <data_root>/ai/config.json, im Backup enthalten) – bewusst nicht per Ansible.
+paperless_ai_enabled: false
+paperless_image_ai: "docker.io/clusterzx/paperless-ai:latest"
+paperless_ai_port: 3000
+# HTTPS-Port im Tailnet (tailscale serve erlaubt 443, 8443, 10000)
+paperless_ai_https_port: 8443

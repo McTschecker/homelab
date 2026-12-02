@@ -1,0 +1,32 @@
+---
+# Voraussetzung im Tailnet: MagicDNS + HTTPS-Zertifikate aktiviert (README).
+- name: Aktuelle tailscale-serve-Konfiguration lesen
+  ansible.builtin.command: tailscale serve status --json
+  register: paperless_serve_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Paperless per HTTPS im Tailnet bereitstellen
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - serve
+      - --bg
+      - --https=443
+      - "http://127.0.0.1:{{ paperless_port }}"
+  when: ("127.0.0.1:" ~ paperless_port) not in paperless_serve_status.stdout | default('')
+  changed_when: true
+
+- name: Paperless-AI per HTTPS im Tailnet bereitstellen
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - serve
+      - --bg
+      - "--https={{ paperless_ai_https_port }}"
+      - "http://127.0.0.1:{{ paperless_ai_port }}"
+  when:
+    - paperless_ai_enabled
+    - ("127.0.0.1:" ~ paperless_ai_port) not in paperless_serve_status.stdout | default('')
+  changed_when: true

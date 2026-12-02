@@ -1,0 +1,122 @@
+---
+- name: Paperless-Secrets prüfen
+  ansible.builtin.assert:
+    that:
+      - paperless_url is match('^https?://')
+      - paperless_secret_key | length >= 32
+      - paperless_db_password | length > 0
+      - paperless_admin_password | length > 0
+      - "\"'\" not in paperless_secret_key ~ paperless_db_password ~ paperless_admin_password"
+    fail_msg: >-
+      paperless_url, paperless_secret_key (>= 32 Zeichen), paperless_db_password und
+      paperless_admin_password müssen gesetzt sein und dürfen kein ' enthalten.
+    quiet: true
+
+- name: Gruppe paperless
+  ansible.builtin.group:
+    name: paperless
+    gid: "{{ paperless_gid }}"
+    system: true
+
+- name: User paperless
+  ansible.builtin.user:
+    name: paperless
+    uid: "{{ paperless_uid }}"
+    group: paperless
+    system: true
+    create_home: false
+    home: "{{ paperless_data_root }}"
+    shell: /usr/sbin/nologin
+
+- name: Compose-Verzeichnis
+  ansible.builtin.file:
+    path: "{{ paperless_compose_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Datenwurzel
+  ansible.builtin.file:
+    path: "{{ paperless_data_root }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Paperless-Datenverzeichnisse
+  ansible.builtin.file:
+    path: "{{ paperless_data_root }}/{{ item }}"
+    state: directory
+    owner: paperless
+    group: paperless
+    mode: "0750"
+  loop: [data, media, consume, export, staging]
+
+# Postgres und Valkey setzen die Besitzrechte ihrer Daten beim Start selbst.
+# pgdata muss für den postgres-User durchsuchbar sein (Postgres >= 18 legt darin
+# <major>/docker mit Modus 0700 an).
+- name: Verzeichnisse für Datenbank und Broker
+  ansible.builtin.file:
+    path: "{{ paperless_data_root }}/{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: pgdata, mode: "0755"}
+    - {path: redis, mode: "0700"}
+    - {path: ai, mode: "0700"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Compose.yml
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ paperless_compose_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: .env (enthält Secrets)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ paperless_compose_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Paperless-AI ai.env
+  ansible.builtin.template:
+    src: ai.env.j2
+    dest: "{{ paperless_compose_dir }}/ai.env"
+    owner: root
+    group: root
+    mode: "0600"
+  when: paperless_ai_enabled
+
+- name: Konfiguration für Wartungsskripte
+  ansible.builtin.template:
+    src: paperless.env.j2
+    dest: /etc/homelab/paperless.env
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Stack starten
+  community.docker.docker_compose_v2:
+    project_src: "{{ paperless_compose_dir }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 900
+  when: paperless_stack_started
+  # Im Check-Mode auf einem frischen Host fehlt Docker noch.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Tailscale serve
+  ansible.builtin.import_tasks: tailscale_serve.yml
+  when: paperless_tailscale_serve
+
+- name: Auto-Update
+  ansible.builtin.import_tasks: update.yml

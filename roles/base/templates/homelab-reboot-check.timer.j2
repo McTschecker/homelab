@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Täglicher Reboot-Check
+
+[Timer]
+OnCalendar={{ base_reboot_check_schedule }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target
