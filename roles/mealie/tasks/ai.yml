@@ -44,5 +44,6 @@
       defaultProviderId: "{{ mealie_ai_provider.json.id }}"
       audioProviderId: "{{ mealie_ai_settings.json.audioProviderId }}"
       imageProviderId: "{{ mealie_ai_settings.json.imageProviderId }}"
+      enrichNonAiImports: "{{ mealie_ai_settings.json.enrichNonAiImports | default(false) }}"
   no_log: true
   changed_when: mealie_ai_settings.json.defaultProviderId != mealie_ai_provider.json.id

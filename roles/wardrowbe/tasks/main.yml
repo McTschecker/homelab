@@ -17,19 +17,15 @@
       Secrets dürfen kein ' enthalten.
     quiet: true
 
-- name: Forward-Auth und Hermes-Zugang prüfen
+- name: Hermes-Lesezugang prüfen
   ansible.builtin.assert:
     that:
-      - wardrowbe_forward_auth_secret | length >= 32
-      - wardrowbe_forward_auth_secret is match('^[!-~]+$')
-      - "\"'\" not in wardrowbe_forward_auth_secret ~ wardrowbe_hermes_api_key"
-      - wardrowbe_hermes_api_key | length >= 32
-      - wardrowbe_hermes_api_key is match('^[!-~]+$')
-      - wardrowbe_hermes_login | length > 0
-      - wardrowbe_hermes_email is match('^[^@ ]+@[^@ ]+\.[^@ ]+$')
+      - wardrowbe_hermes_owner_id is match('^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$')
+      - wardrowbe_hermes_api_key is match('^[!-~]{32,}$')
+      - "\"'\" not in wardrowbe_hermes_api_key"
     fail_msg: >-
-      FORWARD_AUTH_SECRET und Hermes-API-Key benötigen mindestens 32 sichtbare ASCII-Zeichen
-      ohne Leerzeichen und ohne '. Hermes braucht einen eigenen Login und eine gültige E-Mail.
+      Für Hermes eine gültige Wardrowbe-Benutzer-UUID und mindestens 32 sichtbare ASCII-Zeichen
+      ohne Leerzeichen und ohne ' als Schlüssel setzen.
     quiet: true
 
 - name: Compose-Verzeichnis
@@ -89,7 +85,7 @@
     group: root
     mode: "0644"
     validate: >-
-      docker run --rm -e HERMES_API_KEY=validate -e FORWARD_AUTH_SECRET=validate
+      docker run --rm
       -v %s:/etc/caddy/Caddyfile:ro {{ wardrowbe_image_caddy }}
       caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
   register: wardrowbe_caddyfile
@@ -137,6 +133,36 @@
     group: root
     mode: "0755"
 
+- name: Verzeichnis für die Hermes-Lese-API
+  ansible.builtin.file:
+    path: "{{ wardrowbe_compose_dir }}/hermes"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Hermes-Lese-API installieren
+  ansible.builtin.copy:
+    src: hermes_api.py
+    dest: "{{ wardrowbe_compose_dir }}/hermes/hermes_api.py"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Einrichtung des PostgreSQL-Lesekontos installieren
+  ansible.builtin.copy:
+    src: hermes-db.sh
+    dest: /usr/local/sbin/wardrowbe-hermes-db
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Lokales Datenbankkennwort für die Lese-API erzeugen
+  ansible.builtin.command:
+    cmd: /usr/local/sbin/wardrowbe-hermes-db prepare
+    creates: "{{ wardrowbe_compose_dir }}/hermes-db.env"
+  no_log: true
+
 - name: Stack starten
   ansible.builtin.command:
     cmd: docker compose up -d --remove-orphans --wait --wait-timeout 900
@@ -168,3 +194,9 @@
   changed_when: (wardrowbe_migrate.stderr ~ wardrowbe_migrate.stdout) is search('Running upgrade')
   when: wardrowbe_stack_started
   ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Nur Leserechte für die Hermes-API einrichten
+  ansible.builtin.command: /usr/local/sbin/wardrowbe-hermes-db
+  when: wardrowbe_stack_started | bool
+  changed_when: false
+  no_log: true

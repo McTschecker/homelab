@@ -1,7 +1,7 @@
 ---
 mealie_url: "https://{{ inventory_hostname }}.{{ base_tailscale_tailnet }}"
 # renovate: datasource=docker depName=ghcr.io/mealie-recipes/mealie
-mealie_image: ghcr.io/mealie-recipes/mealie:v3.28.0
+mealie_image: ghcr.io/mealie-recipes/mealie:v3.33.0
 mealie_oidc_configuration_url: "https://pocket-id.{{ base_tailscale_tailnet }}/.well-known/openid-configuration"
 mealie_oidc_client_id: "{{ vault_mealie_oidc_client_id }}"
 mealie_oidc_client_secret: "{{ vault_mealie_oidc_client_secret }}"
@@ -17,3 +17,8 @@ backup_excludes: []
 backup_restic_repository: "rclone:nextcloud:Backups/mealie"
 backup_restic_password: "{{ vault_mealie_restic_password }}"
 backup_restic_host: mealie
+
+mealie_oidc_admin_group: admin
+
+# Der Betreiber vertraut der Pocket-ID-Anmeldung auch ohne E-Mail-Verifizierung.
+mealie_oidc_requires_email_verification: false

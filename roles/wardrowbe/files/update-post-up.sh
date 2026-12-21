@@ -12,3 +12,5 @@ pi_load_env wardrowbe.env
 cd "$WARDROWBE_COMPOSE_DIR"
 pi_log "alembic upgrade head"
 docker compose exec -T backend alembic upgrade head
+pi_log "Leserechte für Hermes prüfen"
+/usr/local/sbin/wardrowbe-hermes-db

@@ -23,9 +23,7 @@
       loop:
         - wardrowbe_url
         - wardrowbe_oidc_client_id
-        - wardrowbe_hermes_email
-        - wardrowbe_hermes_login
-        - wardrowbe_forward_auth_secret
+        - wardrowbe_hermes_owner_id
         - wardrowbe_hermes_api_key
         - wardrowbe_secret_key
         - wardrowbe_nextauth_secret

@@ -32,11 +32,10 @@ wardrowbe_image_caddy: "docker.io/library/caddy:2"
 wardrowbe_oidc_issuer_url: "https://pocket-id.{{ base_tailscale_tailnet }}"
 wardrowbe_oidc_client_id: "22c95095-1506-4080-be86-7e7154c0afa3"
 
-# Hermes hat ein eigenes Konto. Die Tailnet-ACL muss ihm TCP 443 erlauben.
-wardrowbe_forward_auth_secret: "{{ vault_wardrowbe_forward_auth_secret }}"
+# Hermes darf nur Kleidungsstücke mit Fotos, Outfits und Statistiken dieses Wardrowbe-Kontos lesen.
+# Feste users.id des Pocket-ID-Kontos, unabhängig von E-Mail und Anzeigename.
+wardrowbe_hermes_owner_id: "04adaeef-f588-4e6d-add2-a5f7fa83c865"
 wardrowbe_hermes_api_key: "{{ vault_wardrowbe_hermes_api_key }}"
-wardrowbe_hermes_login: hermes
-wardrowbe_hermes_email: hermes@liblank.de
 
 # --- KI ----------------------------------------------------------------------
 wardrowbe_ai_base_url: "https://inference.hetzner.com/v1"

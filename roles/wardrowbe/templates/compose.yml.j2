@@ -80,27 +80,6 @@ services:
       timeout: 10s
       retries: 3
 
-  # Nur Caddy sendet den Hermes-Login hierher. Das Haupt-Backend muss
-  # forward_auth=false melden, damit /login den OIDC-Button anzeigt.
-  hermes-auth:
-    image: {{ wardrowbe_image_backend }}
-    restart: unless-stopped
-    environment:
-      <<: *backend-env
-      AI_API_KEY: ""
-      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
-      TRUSTED_PROXY_COUNT: "{{ wardrowbe_trusted_proxy_count }}"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
   worker:
     image: {{ wardrowbe_image_backend }}
     restart: unless-stopped
@@ -154,18 +133,44 @@ services:
       timeout: 10s
       retries: 3
 
+  # Keine Wardrowbe-Sitzung, keine Schreibrechte, keine veröffentlichten Ports.
+  hermes-api:
+    image: {{ wardrowbe_image_backend }}
+    restart: unless-stopped
+    user: "{{ wardrowbe_backend_uid }}:{{ wardrowbe_backend_gid }}"
+    entrypoint: ["python", "-B", "-m", "uvicorn"]
+    command: ["hermes_api:app", "--app-dir", "/reader", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file: ./hermes-db.env
+    environment:
+      HERMES_OWNER_ID: "{{ wardrowbe_hermes_owner_id }}"
+      HERMES_API_KEY: ${HERMES_API_KEY:?}
+      READER_REVISION: "{{ lookup('ansible.builtin.file', role_path ~ '/files/hermes_api.py') | hash('sha256') }}"
+    volumes:
+      - ./hermes:/reader:ro
+      - ./uploads:/data/uploads:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
+      interval: 30s
+      start_period: 15s
+      start_interval: 2s
+      timeout: 5s
+      retries: 3
+
   # Interner Router (ersetzt nginx). Nur auf localhost; erreichbar im Tailnet über `tailscale serve`.
   caddy:
     image: {{ wardrowbe_image_caddy }}
     restart: unless-stopped
     ports:
       - "127.0.0.1:{{ wardrowbe_port }}:80"
-    environment:
-      HERMES_API_KEY: ${HERMES_API_KEY:?}
-      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
     volumes:
       - ./caddy:/etc/caddy:ro
     depends_on:
       - frontend
       - backend
-      - hermes-auth
+      - hermes-api

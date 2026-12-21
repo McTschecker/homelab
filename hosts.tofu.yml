@@ -7,6 +7,9 @@
           "children":
             "tofu_cts":
               "hosts":
+                "mealie":
+                  "homelab_bootstrap_user": "root"
+                  "homelab_lan_ip": "192.168.10.126"
                 "pocket-id":
                   "homelab_bootstrap_user": "root"
                   "homelab_lan_ip": "192.168.10.135"

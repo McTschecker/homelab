@@ -29,23 +29,22 @@
 		request_header -X-Forward-Auth-Secret
 		request_header -Tailscale-User-*
 
-		# Ausschließlich der Tokenaustausch für Hermes nutzt Forward-Auth.
+		# Nur freigegebene GET-Routen an den separaten Leser. Dieser prüft
+		# den Schlüssel und die Kontozuordnung bei jeder Anfrage.
 		@hermes {
-			method POST
-			path /api/v1/auth/sync
-			header X-Api-Key {env.HERMES_API_KEY}
+			method GET
+			header X-Api-Key *
+			path_regexp hermes ^/api/v1/(items|outfits|analytics|items/[0-9a-f-]+/(image|thumbnail))$
 		}
 		handle @hermes {
-			reverse_proxy hermes-auth:8000 {
-				header_up -X-Api-Key
-				header_up Remote-User {{ wardrowbe_hermes_login | to_json }}
-				header_up Remote-Email {{ wardrowbe_hermes_email | to_json }}
-				header_up Remote-Name Hermes
-				header_up X-Forward-Auth-Secret {env.FORWARD_AUTH_SECRET}
-				header_up X-Real-IP {client_ip}
+			header Cache-Control "private, no-store"
+			reverse_proxy hermes-api:8000 {
+				header_up -Authorization
+				header_up -Cookie
 			}
 		}
-		request_header -X-Api-Key
+		@with_key header X-Api-Key *
+		respond @with_key 403
 
 		# NextAuth-Routen -> Frontend
 		handle /api/auth/* {

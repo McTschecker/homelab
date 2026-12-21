@@ -1,6 +1,6 @@
 ---
 mealie_dir: /srv/mealie
-mealie_image: ghcr.io/mealie-recipes/mealie:v3.28.0
+mealie_image: ghcr.io/mealie-recipes/mealie:v3.33.0
 mealie_port: 9000
 mealie_uid: 1000
 mealie_url: ""
@@ -13,3 +13,5 @@ mealie_ai_model: Qwen/Qwen4-35B-A3B
 mealie_ai_api_key: ""
 # Gruppenmanager-Token nach der ersten Anmeldung setzen, dann erneut deployen.
 mealie_api_token: ""
+mealie_oidc_admin_group: ""
+mealie_oidc_requires_email_verification: true

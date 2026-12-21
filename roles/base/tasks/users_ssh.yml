@@ -41,3 +41,26 @@
     group: root
     mode: "0644"
   notify: Restart ssh
+
+# Debian-LXC-Templates können ssh.socket aktivieren. Ein sshd-Reload verliert
+# dann die geerbten Listener. Für die eigene sshd-Konfiguration den Dienst nutzen.
+- name: SSH-Socket-Unit ermitteln
+  ansible.builtin.stat:
+    path: /usr/lib/systemd/system/ssh.socket
+  register: base_ssh_socket_unit
+
+- name: SSH-Socketaktivierung abschalten
+  ansible.builtin.systemd_service:
+    name: ssh.socket
+    enabled: false
+    state: stopped
+  when: base_ssh_socket_unit.stat.exists
+  register: base_ssh_socket
+
+- name: SSH-Dienst nach Socketumstellung starten # noqa: no-handler
+  # Sofort starten, damit nach Socket-Stop weitere SSH-Verbindungen möglich sind.
+  ansible.builtin.systemd_service:
+    name: ssh.service
+    enabled: true
+    state: restarted
+  when: base_ssh_socket is changed

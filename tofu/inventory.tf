@@ -5,10 +5,10 @@ locals {
     name => try([for ip in flatten(vm.ipv4_addresses) : ip if !startswith(ip, "127.")][0], null)
   }
 
-  # Erste Nicht-Loopback-IPv4 je Container (ipv4: Map Interface => Adresse)
+  # LAN-Adresse von eth0 verwenden, Docker-Bridges sind ebenfalls in ipv4 enthalten.
   ct_ips = {
     for name, ct in proxmox_virtual_environment_container.ct :
-    name => try([for ip in values(ct.ipv4) : ip if !startswith(ip, "127.")][0], null)
+    name => try(ct.ipv4["eth0"], null)
   }
 }
 

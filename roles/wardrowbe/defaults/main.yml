@@ -33,11 +33,9 @@ wardrowbe_oidc_client_id: ""
 wardrowbe_oidc_client_secret: ""
 wardrowbe_oidc_mobile_client_id: "{{ wardrowbe_oidc_client_id }}"
 
-# Nur der interne Hermes-Tokenservice verwendet Forward-Auth.
-wardrowbe_forward_auth_secret: ""
+# Hermes erhält nur Lesezugriff auf ein festes OIDC-Konto.
+wardrowbe_hermes_owner_id: ""
 wardrowbe_hermes_api_key: ""
-wardrowbe_hermes_login: ""
-wardrowbe_hermes_email: ""
 
 # --- KI ----------------------------------------------------------------------
 wardrowbe_ai_base_url: "https://api.openai.com/v1"
