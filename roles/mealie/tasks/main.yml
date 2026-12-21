@@ -1,0 +1,85 @@
+---
+- name: Mealie-Konfiguration prüfen
+  ansible.builtin.assert:
+    that:
+      - mealie_url is match('^https://[^/]+$')
+      - mealie_oidc_configuration_url is match('^https://')
+      - mealie_oidc_client_id | length > 0
+      - mealie_oidc_client_secret | length > 0
+      - mealie_ai_api_key | length > 0
+      - backup_restic_password | length >= 16
+      - "'CHANGEME' not in mealie_oidc_client_id"
+      - "'CHANGEME' not in mealie_oidc_client_secret"
+      - "'CHANGEME' not in mealie_ai_api_key"
+      - "'CHANGEME' not in backup_restic_password"
+    quiet: true
+  no_log: true
+
+- name: Mealie-Verzeichnis
+  ansible.builtin.file:
+    path: "{{ mealie_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Mealie-Datenverzeichnis
+  ansible.builtin.file:
+    path: "{{ mealie_dir }}/data"
+    state: directory
+    owner: "{{ mealie_uid }}"
+    group: "{{ mealie_uid }}"
+    mode: "0750"
+
+- name: Compose-Konfiguration
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ mealie_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: Mealie-Umgebung
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ mealie_dir }}/mealie.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Backup-Hook-Verzeichnis
+  ansible.builtin.file:
+    path: /usr/local/lib/homelab/backup-hooks
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Konsistente SQLite-Backups durch Stop und Start
+  ansible.builtin.template:
+    src: backup-hook.j2
+    dest: "/usr/local/lib/homelab/backup-hooks/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  vars:
+    phase: "{{ item }}"
+  loop: [pre, post]
+
+- name: Mealie starten
+  community.docker.docker_compose_v2:
+    project_src: "{{ mealie_dir }}"
+    state: present
+    pull: missing
+    wait: true
+    wait_timeout: 300
+  when: mealie_stack_started
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Hetzner-KI über die Mealie-API konfigurieren
+  ansible.builtin.import_tasks: ai.yml
+  when:
+    - mealie_stack_started
+    - mealie_api_token | length > 0
+    - not ansible_check_mode

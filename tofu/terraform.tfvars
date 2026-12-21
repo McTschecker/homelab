@@ -22,6 +22,13 @@ vms = {
 
 # Container (LXC): Eintrag hinzufügen, dann `tofu apply`.
 containers = {
+  mealie = {
+    vmid    = 122
+    cores   = 2
+    memory  = 2048
+    disk_gb = 16
+    tags    = ["mealie"]
+  }
   pocket-id = {
     vmid    = 120
     cores   = 1

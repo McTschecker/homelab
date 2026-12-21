@@ -11,3 +11,6 @@
 
 - name: Wardrowbe
   ansible.builtin.import_playbook: playbooks/wardrowbe.yml
+
+- name: Mealie
+  ansible.builtin.import_playbook: playbooks/mealie.yml

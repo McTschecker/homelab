@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+name: mealie
+services:
+  mealie:
+    image: {{ mealie_image }}
+    restart: unless-stopped
+    env_file:
+      - path: ./mealie.env
+        format: raw
+    ports:
+      - "127.0.0.1:{{ mealie_port }}:9000"
+    volumes:
+      - {{ mealie_dir }}/data:/app/data

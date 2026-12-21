@@ -1,0 +1,19 @@
+---
+mealie_url: "https://{{ inventory_hostname }}.{{ base_tailscale_tailnet }}"
+# renovate: datasource=docker depName=ghcr.io/mealie-recipes/mealie
+mealie_image: ghcr.io/mealie-recipes/mealie:v3.28.0
+mealie_oidc_configuration_url: "https://pocket-id.{{ base_tailscale_tailnet }}/.well-known/openid-configuration"
+mealie_oidc_client_id: "{{ vault_mealie_oidc_client_id }}"
+mealie_oidc_client_secret: "{{ vault_mealie_oidc_client_secret }}"
+mealie_ai_api_key: "{{ vault_wardrowbe_ai_api_key }}"
+mealie_api_token: "{{ vault_mealie_api_token | default('') }}"
+base_tailscale_serve:
+  - {https_port: 443, target: "http://127.0.0.1:9000"}
+docker_update_compose_dir: /srv/mealie
+backup_service: mealie
+backup_paths:
+  - /srv/mealie/data
+backup_excludes: []
+backup_restic_repository: "rclone:nextcloud:Backups/mealie"
+backup_restic_password: "{{ vault_mealie_restic_password }}"
+backup_restic_host: mealie

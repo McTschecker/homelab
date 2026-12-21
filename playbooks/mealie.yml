@@ -1,0 +1,17 @@
+---
+- name: Mealie
+  hosts: mealie
+  become: true
+  pre_tasks:
+    - name: Secrets laden
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../secrets.yml"
+      no_log: true
+      tags: [always]
+  roles:
+    - role: docker
+      tags: [docker]
+    - role: mealie
+      tags: [mealie]
+    - role: backup
+      tags: [backup]

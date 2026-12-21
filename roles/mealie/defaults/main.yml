@@ -1,0 +1,15 @@
+---
+mealie_dir: /srv/mealie
+mealie_image: ghcr.io/mealie-recipes/mealie:v3.28.0
+mealie_port: 9000
+mealie_uid: 1000
+mealie_url: ""
+mealie_stack_started: true
+mealie_oidc_configuration_url: ""
+mealie_oidc_client_id: ""
+mealie_oidc_client_secret: ""
+mealie_ai_base_url: https://inference.hetzner.com/v1
+mealie_ai_model: Qwen/Qwen4-35B-A3B
+mealie_ai_api_key: ""
+# Gruppenmanager-Token nach der ersten Anmeldung setzen, dann erneut deployen.
+mealie_api_token: ""
