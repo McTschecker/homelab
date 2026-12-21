@@ -1,0 +1,16 @@
+---
+# Nur für Proxmox-VMs (Gruppe vms); Container (cts) brauchen das nicht.
+- name: VM-Pakete installieren (Guest-Agent, LUKS-Tools)
+  ansible.builtin.apt:
+    name: "{{ vm_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: QEMU-Guest-Agent starten
+  ansible.builtin.systemd_service:
+    name: qemu-guest-agent
+    enabled: true
+    state: started
+  # Der Dienst hat teils keine [Install]-Sektion bzw. läuft per udev; im Check-Mode ignorieren.
+  ignore_errors: "{{ ansible_check_mode }}"

@@ -1,0 +1,19 @@
+# GENERIERT von OpenTofu (tofu/inventory.tf). Nicht von Hand bearbeiten.
+"all":
+  "children":
+    "linux":
+      "children":
+        "cts":
+          "children":
+            "tofu_cts":
+              "hosts":
+                "pocket-id":
+                  "homelab_bootstrap_user": "root"
+                  "homelab_lan_ip": "192.168.10.135"
+                "wardrowbe":
+                  "homelab_bootstrap_user": "root"
+                  "homelab_lan_ip": "192.168.10.75"
+        "vms":
+          "children":
+            "tofu_vms":
+              "hosts": {}

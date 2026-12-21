@@ -54,3 +54,7 @@
     enabled: true
     state: started
   ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Auto-Update der Compose-Stacks
+  ansible.builtin.import_tasks: update.yml
+  when: docker_update_compose_dir | length > 0

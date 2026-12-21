@@ -1,9 +1,9 @@
 # {{ ansible_managed }}
 [Unit]
-Description=Wöchentliches Paperless-Update
+Description=Wöchentliches Compose-Update
 
 [Timer]
-OnCalendar={{ paperless_update_schedule }}
+OnCalendar={{ docker_update_schedule }}
 RandomizedDelaySec=10min
 Persistent=true
 

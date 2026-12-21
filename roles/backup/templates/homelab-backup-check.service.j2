@@ -1,13 +1,13 @@
 # {{ ansible_managed }}
 [Unit]
-Description=Paperless Backup (pg_dump + restic nach Nextcloud)
+Description=Backup-Prüfung {{ backup_service }} (restic check --read-data-subset)
 Wants=network-online.target
-After=network-online.target docker.service
+After=network-online.target
 OnFailure=homelab-notify-failure@%n.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/paperless-backup.sh
+ExecStart=/usr/local/sbin/homelab-backup-check.sh
 Nice=10
 IOSchedulingClass=idle
 TimeoutStartSec=12h

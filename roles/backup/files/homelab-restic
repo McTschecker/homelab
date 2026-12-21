@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# homelab-restic – restic mit der Backup-Konfiguration dieses Hosts aufrufen.
+# Beispiele:
+#   sudo homelab-restic snapshots
+#   sudo homelab-restic restore latest --host <host> --tag <dienst> --target /
+set -euo pipefail
+
+# shellcheck source=roles/base/files/common.sh
+. /usr/local/lib/homelab/common.sh
+
+pi_require_root
+pi_load_env backup.env
+
+exec restic "$@"

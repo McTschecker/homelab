@@ -9,13 +9,7 @@
       {{ [{'name': 'nextcloud',
            'url': backup_nextcloud_url ~ '/remote.php/dav/files/' ~ backup_nextcloud_user,
            'user': backup_nextcloud_user,
-           'pass': backup_nextcloud_app_password}]
-         + ([{'name': 'nextcloud-import',
-              'url': backup_import_nextcloud_url ~ '/remote.php/dav/files/' ~ backup_import_nextcloud_user,
-              'user': backup_import_nextcloud_user,
-              'pass': backup_import_nextcloud_app_password}]
-            if (backup_import_nextcloud_user | length > 0 and backup_import_nextcloud_app_password | length > 0)
-            else []) }}
+           'pass': backup_nextcloud_app_password}] }}
   no_log: true
 
 - name: Rclone.conf anlegen (0600)
@@ -80,9 +74,8 @@
   changed_when: true
   no_log: true
 
-- name: Import-Remote entfernen, wenn kein Import konfiguriert ist
+# Migration: der Import-Remote liegt jetzt in der Rolle paperless (eigene rclone-Datei).
+- name: Alten Import-Remote aus rclone.conf entfernen
   ansible.builtin.command: rclone --config /etc/homelab/rclone.conf config delete nextcloud-import
-  when:
-    - "'nextcloud-import' in backup_rclone_current"
-    - backup_rclone_remotes | selectattr('name', 'equalto', 'nextcloud-import') | list | length == 0
+  when: "'nextcloud-import' in backup_rclone_current"
   changed_when: true

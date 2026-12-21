@@ -7,6 +7,22 @@
     shell: /bin/bash
   register: base_admin_user_result
 
+- name: Admin-SSH-Schlüssel sind gesetzt
+  ansible.builtin.assert:
+    that: base_admin_ssh_pubkeys | length > 0
+    fail_msg: "base_admin_ssh_pubkeys ist leer – sonst wäre der Admin-User nach der SSH-Härtung nicht erreichbar."
+    quiet: true
+
+# VMs erhalten die Schlüssel per cloud-init, Container nur für root; daher immer setzen.
+- name: Admin-SSH-Schlüssel installieren
+  ansible.posix.authorized_key:
+    user: "{{ base_admin_user }}"
+    key: "{{ item }}"
+    state: present
+  loop: "{{ base_admin_ssh_pubkeys }}"
+  # Im Check-Mode existiert der User evtl. noch nicht.
+  ignore_errors: "{{ ansible_check_mode }}"
+
 - name: Passwortloses sudo (optional)
   ansible.builtin.copy:
     content: "{{ base_admin_user }} ALL=(ALL:ALL) NOPASSWD: ALL\n"

@@ -1,0 +1,36 @@
+---
+- name: Update-Skript
+  ansible.builtin.copy:
+    src: homelab-update.sh
+    dest: /usr/local/sbin/homelab-update.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Update-Konfiguration
+  ansible.builtin.template:
+    src: update.env.j2
+    dest: /etc/homelab/update.env
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Update systemd-Units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - homelab-update.service
+    - homelab-update.timer
+  register: docker_update_units
+
+- name: Update-Timer
+  ansible.builtin.systemd_service:
+    name: homelab-update.timer
+    daemon_reload: "{{ docker_update_units.changed }}"
+    enabled: "{{ docker_update_enabled }}"
+    state: "{{ 'started' if docker_update_enabled else 'stopped' }}"
+  ignore_errors: "{{ ansible_check_mode }}"

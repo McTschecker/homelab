@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Backup-Pre-Hook für Paperless (aufgerufen von homelab-backup.sh).
+#
+#   1. pg_dump aus dem db-Container nach $PAPERLESS_DATA_ROOT/db-dump.sql
+#   2. Paperless-AI kurz anhalten (konsistenter Stand seiner Dateien); der Post-Hook
+#      startet es wieder. Zustand: /run/homelab-paperless-ai-stopped
+#
+# Bewusst kein document_exporter: nur eine Disk, der Export würde den Platz verdoppeln.
+set -euo pipefail
+
+# shellcheck source=roles/base/files/common.sh
+. /usr/local/lib/homelab/common.sh
+
+pi_require_root
+pi_load_env paperless.env
+
+dump="$PAPERLESS_DATA_ROOT/db-dump.sql"
+tmp_dump="$dump.tmp"
+trap 'rm -f "$tmp_dump"' EXIT
+
+cd "$PAPERLESS_COMPOSE_DIR"
+
+if ! docker compose ps --status running --services | grep -qx db; then
+  pi_die "db-Container läuft nicht – kein konsistenter Dump möglich"
+fi
+
+pi_log "pg_dump nach $dump"
+umask 077
+# --clean --if-exists: der Dump lässt sich auch über eine bestehende DB einspielen.
+docker compose exec -T db \
+  pg_dump --username="$PAPERLESS_DB_USER" --dbname="$PAPERLESS_DB_NAME" --clean --if-exists \
+  > "$tmp_dump"
+[[ -s $tmp_dump ]] || pi_die "pg_dump hat eine leere Datei erzeugt"
+mv -f "$tmp_dump" "$dump"
+
+# Paperless-AI hält Konten, Einstellungen und den Suchindex in eigenen Dateien.
+# Die Modelle lädt es selbst neu (werden nicht gesichert).
+if [[ ${PAPERLESS_AI_ENABLED:-false} == true ]] \
+  && docker compose ps --status running --services | grep -qx paperless-ai; then
+  pi_log "Paperless-AI für das Backup anhalten"
+  touch /run/homelab-paperless-ai-stopped
+  docker compose stop paperless-ai
+fi

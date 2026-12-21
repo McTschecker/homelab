@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Backup-Post-Hook für Paperless (läuft immer nach dem Backup): startet das vom
+# Pre-Hook angehaltene Paperless-AI wieder.
+set -euo pipefail
+
+# shellcheck source=roles/base/files/common.sh
+. /usr/local/lib/homelab/common.sh
+
+pi_require_root
+pi_load_env paperless.env
+
+marker=/run/homelab-paperless-ai-stopped
+[[ -e $marker ]] || exit 0
+
+cd "$PAPERLESS_COMPOSE_DIR"
+pi_log "Paperless-AI wieder starten"
+docker compose start paperless-ai
+rm -f "$marker"

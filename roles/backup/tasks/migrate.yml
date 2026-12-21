@@ -1,0 +1,43 @@
+---
+# Migration: früher hießen Skripte und Units paperless-backup*; sie werden durch
+# homelab-backup* ersetzt. Alte Units stoppen, deaktivieren und löschen.
+- name: Alte Backup-Units suchen
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ item }}"
+  loop:
+    - paperless-backup.timer
+    - paperless-backup-check.timer
+    - paperless-backup.service
+    - paperless-backup-check.service
+  register: backup_old_units
+
+- name: Alte Backup-Units stoppen und deaktivieren
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ backup_old_units.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Alte Backup-Units und -Skripte entfernen
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/paperless-backup.timer
+    - /etc/systemd/system/paperless-backup-check.timer
+    - /etc/systemd/system/paperless-backup.service
+    - /etc/systemd/system/paperless-backup-check.service
+    - /usr/local/sbin/paperless-backup.sh
+    - /usr/local/sbin/paperless-backup-check.sh
+    - /usr/local/sbin/paperless-restic
+  register: backup_old_removed
+
+- name: Systemd neu laden (nach Migration)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: backup_old_removed.changed  # noqa: no-handler
+  ignore_errors: "{{ ansible_check_mode }}"

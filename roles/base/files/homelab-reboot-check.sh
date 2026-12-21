@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # homelab-reboot-check.sh – meldet, wenn nach Updates ein Neustart nötig ist.
-# Der Neustart selbst (inkl. LUKS-Entsperrung über die Proxmox-Konsole) erfolgt manuell.
+# Der Neustart selbst erfolgt manuell (VM: ggf. LUKS-Entsperrung über die Proxmox-Konsole;
+# Container: `pct reboot <vmid>` oder `reboot` im Container).
 set -euo pipefail
 
 # shellcheck source=roles/base/files/common.sh
@@ -18,7 +19,8 @@ fi
 
 # needrestart erkennt zusätzlich einen neueren installierten Kernel
 # (KSTA: 1 = aktuell, 2 = ABI-kompatibles Upgrade, 3 = Versions-Upgrade).
-if command -v needrestart >/dev/null 2>&1; then
+# In Containern läuft der Host-Kernel: Kernel-Vergleich ist dort sinnlos.
+if command -v needrestart >/dev/null 2>&1 && ! systemd-detect-virt --container --quiet; then
   ksta=$(needrestart -b -k 2>/dev/null | awk -F': ' '/^NEEDRESTART-KSTA/ {print $2}' || true)
   if [[ ${ksta:-0} =~ ^[0-9]+$ ]] && (( ksta > 1 )); then
     reasons+=("Neuerer Kernel installiert (läuft: $(uname -r))")
@@ -34,4 +36,4 @@ pi_log "Neustart nötig: ${reasons[*]}"
 /usr/local/bin/homelab-notify \
   "🔄 Neustart nötig ($(hostname))" \
   "$(printf '%s\n' "${reasons[@]}")
-Nach dem Reboot die LUKS-Passphrase über die Proxmox-Konsole eingeben."
+Neustart manuell durchführen (VM mit LUKS: danach Passphrase über die Proxmox-Konsole eingeben)."

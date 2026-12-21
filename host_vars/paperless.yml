@@ -19,7 +19,7 @@ paperless_ocr_language: deu+eng
 paperless_date_order: DMY
 # Image-Tags: Postgres ist auf die Major-Version gepinnt (nie latest!), der Rest
 # rollt. Die "renovate:"-Kommentare sind die Vorbereitung für einen späteren
-# Renovate-Regex-Manager (siehe README, Abschnitt Renovate).
+# Renovate-Regex-Manager (siehe docs/roadmap.md).
 # renovate: datasource=docker depName=ghcr.io/paperless-ngx/paperless-ngx
 paperless_image_webserver: "ghcr.io/paperless-ngx/paperless-ngx:latest"
 # renovate: datasource=docker depName=docker.io/library/postgres
@@ -34,9 +34,10 @@ paperless_image_tika: "docker.io/apache/tika:3.4.0.0"
 # renovate: datasource=docker depName=docker.io/gotenberg/gotenberg
 paperless_image_gotenberg: "docker.io/gotenberg/gotenberg:8"
 
-# Wöchentliches Auto-Update (Backup -> pull -> up -> prune)
-paperless_update_enabled: true
-paperless_update_schedule: "Sun *-*-* 03:30:00"
+# Wöchentliches Auto-Update (Rolle docker: Backup -> pull -> up -> prune)
+docker_update_compose_dir: /opt/paperless
+docker_update_enabled: true
+docker_update_schedule: "Sun *-*-* 03:30:00"
 
 # --- Paperless-AI -------------------------------------------------------------
 # Weboberfläche: https://paperless.<tailnet>:8443 (tailscale serve). KI-Anbieter
@@ -47,22 +48,37 @@ paperless_image_ai: "docker.io/clusterzx/paperless-ai:latest"
 # Firewall: zusätzlich 8443 für Paperless-AI im Tailnet
 base_firewall_tailnet_tcp_ports: [22, 443, 8443]
 
-# --- Backup ------------------------------------------------------------------
+# --- Tailscale serve (Rolle base) --------------------------------------------
+# Die Rollen-Defaults von paperless sind im base-Play nicht sichtbar -> Ports hier als
+# Literale; sie müssen zu paperless_port (8000) und paperless_ai_port (3000) passen.
+base_tailscale_serve: >-
+  {{ [{'https_port': 443, 'target': 'http://127.0.0.1:8000'}]
+     + ([{'https_port': 8443, 'target': 'http://127.0.0.1:3000'}] if paperless_ai_enabled else []) }}
+
+# --- Backup (Rolle backup) ---------------------------------------------------
+backup_service: paperless
 backup_restic_repository: "rclone:nextcloud:Backups/paperless"
 backup_restic_password: "{{ vault_paperless_restic_password }}"
 backup_restic_host: paperless
+# Datenwurzel (= Default paperless_data_root der Rolle paperless, hier als Literal).
+# db-dump.sql erzeugt der Pre-Hook der Rolle paperless; ai/models wird nicht gesichert.
+backup_paths: >-
+  {{ ['/srv/paperless/media', '/srv/paperless/data', '/srv/paperless/db-dump.sql']
+     + (['/srv/paperless/ai'] if paperless_ai_enabled else []) }}
+backup_excludes:
+  - /srv/paperless/ai/models
 
-# --- Erstimport aus Nextcloud ------------------------------------------------
+# --- Erstimport aus Nextcloud (Rolle paperless) --------------------------------
 # Zugriff mit dem eigenen (Haupt-)Nextcloud-User per App-Passwort. Leer lassen,
 # solange kein Import geplant ist; danach App-Passwort widerrufen.
-backup_import_nextcloud_user: "fabl"
-backup_import_nextcloud_app_password: "{{ vault_paperless_import_app_password | default('') }}"
+paperless_import_nextcloud_user: "fabl"
+paperless_import_nextcloud_app_password: "{{ vault_paperless_import_app_password | default('') }}"
 # Ordner relativ zur Nextcloud-Wurzel des Users, z.B. "Dokumente/Scans"
-backup_import_source_dir: "Documents"
+paperless_import_source_dir: "Documents"
 # Nur Dokumente, keine Bilder (Groß-/Kleinschreibung egal). Scans als JPG/PNG/TIF
 # kämen mit "*.{pdf,docx,doc,odt,jpg,jpeg,png,tif}" wieder dazu.
-backup_import_include: "*.{pdf,docx,doc,odt}"
-backup_import_batch_size: 100
+paperless_import_include: "*.{pdf,docx,doc,odt}"
+paperless_import_batch_size: 100
 
 paperless_extra_env:
   PAPERLESS_TASK_WORKERS: "2"

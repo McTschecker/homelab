@@ -114,9 +114,11 @@
   # Im Check-Mode auf einem frischen Host fehlt Docker noch.
   ignore_errors: "{{ ansible_check_mode }}"
 
-- name: Tailscale serve
-  ansible.builtin.import_tasks: tailscale_serve.yml
-  when: paperless_tailscale_serve
+- name: Backup-Hooks (pg_dump, Paperless-AI)
+  ansible.builtin.import_tasks: backup_hooks.yml
 
-- name: Auto-Update
-  ansible.builtin.import_tasks: update.yml
+- name: Erstimport aus Nextcloud
+  ansible.builtin.import_tasks: import.yml
+
+- name: Migration von paperless-update
+  ansible.builtin.import_tasks: migrate.yml

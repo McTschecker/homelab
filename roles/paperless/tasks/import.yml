@@ -1,0 +1,91 @@
+---
+- name: Import-Skript
+  ansible.builtin.copy:
+    src: import-from-nextcloud.sh
+    dest: /usr/local/sbin/import-from-nextcloud.sh
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Import-Konfiguration
+  ansible.builtin.template:
+    src: import.env.j2
+    dest: /etc/homelab/import.env
+    owner: root
+    group: root
+    mode: "0644"
+
+# rclone speichert Passwörter "obscured" mit zufälligem IV. Damit das Playbook
+# idempotent bleibt, wird der gespeicherte Wert per `rclone reveal` mit dem Vault
+# verglichen und der Remote nur bei Abweichung neu geschrieben.
+- name: Import-Remote konfiguriert?
+  ansible.builtin.set_fact:
+    paperless_import_configured: >-
+      {{ paperless_import_nextcloud_user | length > 0 and paperless_import_nextcloud_app_password | length > 0 }}
+
+- name: Import-Remote entfernen, wenn kein Import konfiguriert ist
+  ansible.builtin.file:
+    path: /etc/homelab/rclone-import.conf
+    state: absent
+  when: not paperless_import_configured | bool
+
+- name: Import-Remote einrichten
+  when: paperless_import_configured | bool
+  block:
+    - name: Rclone-Import-Konfiguration anlegen (0600)
+      ansible.builtin.file:
+        path: /etc/homelab/rclone-import.conf
+        state: touch
+        owner: root
+        group: root
+        mode: "0600"
+        modification_time: preserve
+        access_time: preserve
+
+    - name: Bestehende Import-Remotes lesen
+      ansible.builtin.command: rclone --config /etc/homelab/rclone-import.conf config dump
+      register: paperless_rclone_dump
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Bestehenden Import-Remote parsen
+      ansible.builtin.set_fact:
+        paperless_rclone_current: >-
+          {{ ((paperless_rclone_dump.stdout | from_json) if paperless_rclone_dump.rc == 0 else {})
+             .get('nextcloud-import', {}) }}
+      no_log: true
+
+    - name: Gespeichertes Passwort entschlüsseln
+      ansible.builtin.command:
+        argv: [rclone, reveal, "{{ paperless_rclone_current.pass }}"]
+      when: paperless_rclone_current.pass is defined
+      register: paperless_rclone_reveal
+      changed_when: false
+      check_mode: false
+      no_log: true
+
+    - name: Import-Remote anlegen bzw. aktualisieren
+      ansible.builtin.command:
+        argv:
+          - rclone
+          - --config
+          - /etc/homelab/rclone-import.conf
+          - config
+          - create
+          - nextcloud-import
+          - webdav
+          - "url={{ paperless_import_nextcloud_url }}/remote.php/dav/files/{{ paperless_import_nextcloud_user }}"
+          - vendor=nextcloud
+          - "user={{ paperless_import_nextcloud_user }}"
+          - "pass={{ paperless_import_nextcloud_app_password }}"
+          - --obscure
+          - --non-interactive
+      when: >-
+        paperless_rclone_current.get('url') != paperless_import_nextcloud_url ~ '/remote.php/dav/files/' ~ paperless_import_nextcloud_user
+        or paperless_rclone_current.get('vendor') != 'nextcloud'
+        or paperless_rclone_current.get('user') != paperless_import_nextcloud_user
+        or (paperless_rclone_reveal.stdout | default('')) != paperless_import_nextcloud_app_password
+      changed_when: true
+      no_log: true

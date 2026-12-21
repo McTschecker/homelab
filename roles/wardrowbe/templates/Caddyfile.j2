@@ -1,0 +1,115 @@
+# {{ ansible_managed }}
+# Ersetzt den Upstream-nginx (nginx/templates/default.conf.template) 1:1 im Routing.
+# TLS terminiert `tailscale serve` auf dem Host; Caddy lauscht nur intern auf :80.
+{
+	auto_https off
+	servers {
+		# tailscale serve erreicht Caddy über das Docker-Gateway (private Adresse) und hängt
+		# die Client-IP an X-Forwarded-For an; Caddy hängt dann die Adresse von tailscale serve an.
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	# Security-Header wie im nginx-Template
+	header {
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+		X-XSS-Protection "1; mode=block"
+	}
+
+	# NGINX_CLIENT_MAX_BODY_SIZE
+	request_body {
+		max_size {{ wardrowbe_max_body_size }}
+	}
+
+	# Freigegebene Tailscale-Logins -> E-Mail/Name (leer = keine Browser-Anmeldung)
+	map {http.request.header.Tailscale-User-Login} {wardrowbe_user_email} {wardrowbe_user_name} {
+{% for u in wardrowbe_users %}
+		{{ u.login | to_json }} {{ u.email | to_json }} {{ (u.name | default(u.login)) | to_json }}
+{% endfor %}
+		default "" ""
+	}
+
+	# route erzwingt die Reihenfolge der Direktiven (sonst sortiert Caddy neu).
+	route {
+		# Login-Modell (wardrowbe Forward-Auth, docs/forward-auth.md upstream):
+		#   Browser im Tailnet -> Identität aus `tailscale serve` (Tailscale-User-Login)
+		#   Hermes             -> X-Api-Key, arbeitet als dieselbe Identität (wardrowbe_hermes_login)
+		#   Mobile-App         -> OIDC (Pocket ID) über /api/v1/ OHNE Proxy-Header/Secret
+		# Vom Client gesendete Proxy-Identität nie durchreichen.
+		request_header -Remote-*
+		request_header -X-Forward-Auth-Secret
+
+		# Hermes: statischer API-Key. Key und Secret nur in der Container-Umgebung.
+		# Steht wardrowbe_hermes_login in wardrowbe_users, arbeitet Hermes in diesem Konto;
+		# sonst ist es eine eigene Identität mit eigenem Konto (wardrowbe_hermes_email).
+{% set owner = wardrowbe_users | selectattr('login', 'equalto', wardrowbe_hermes_login) | list %}
+		@hermes header X-Api-Key {$HERMES_API_KEY}
+		request_header @hermes Remote-User {{ wardrowbe_hermes_login | to_json }}
+		request_header @hermes Remote-Email {{ (owner[0].email if owner else wardrowbe_hermes_email) | to_json }}
+		request_header @hermes Remote-Name {{ (owner[0].name | default('Hermes') if owner else 'Hermes') | to_json }}
+		request_header @hermes X-Forward-Auth-Secret {$FORWARD_AUTH_SECRET}
+
+		# Browser: Tailscale-Identität (nur Geräte von Usern, nicht getaggte Geräte), aber
+		# nur für freigegebene Logins (wardrowbe_users) und mit deren echter E-Mail, damit
+		# Browser- (Forward-Auth) und App-Login (OIDC, gleiche E-Mail) dasselbe Konto treffen.
+		# /api/v1/ bleibt ohne Proxy-Header: dort nutzt die App ihr OIDC-Token, und das
+		# Secret darf auf dem App-Pfad nie gesetzt werden (Upstream-Warnung).
+		@tailnet_user {
+			not vars {wardrowbe_user_email} ""
+			not header X-Api-Key *
+			not path /api/v1/*
+		}
+		request_header @tailnet_user Remote-User {http.request.header.Tailscale-User-Login}
+		request_header @tailnet_user Remote-Email {wardrowbe_user_email}
+		request_header @tailnet_user Remote-Name {wardrowbe_user_name}
+		request_header @tailnet_user X-Forward-Auth-Secret {$FORWARD_AUTH_SECRET}
+
+		# Key und Tailscale-Header gehen nie an die App.
+		request_header -X-Api-Key
+		request_header -Tailscale-User-*
+
+		# NextAuth-Routen -> Frontend
+		handle /api/auth/* {
+			reverse_proxy frontend:3000 {
+				header_up X-Real-IP {client_ip}
+			}
+		}
+
+		# KI-lastige Routen: langes Timeout (NGINX_AI_TIMEOUT)
+		@ai path_regexp ^/api/v1/(outfits/suggest|pairings/generate/)
+		handle @ai {
+			reverse_proxy backend:8000 {
+				header_up X-Real-IP {client_ip}
+				transport http {
+					dial_timeout 10s
+					response_header_timeout {{ wardrowbe_ai_timeout }}s
+				}
+			}
+		}
+
+		# Übrige API -> Backend
+		handle /api/* {
+			reverse_proxy backend:8000 {
+				header_up X-Real-IP {client_ip}
+				transport http {
+					response_header_timeout 120s
+				}
+			}
+		}
+
+		# Health-Check
+		handle /health {
+			rewrite * /api/v1/health
+			reverse_proxy backend:8000
+		}
+
+		# Alles andere -> Frontend
+		handle {
+			reverse_proxy frontend:3000 {
+				header_up X-Real-IP {client_ip}
+			}
+		}
+	}
+}

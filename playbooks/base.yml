@@ -1,7 +1,25 @@
 ---
-# Basis-Härtung für alle VMs: User/SSH, Firewall, Updates, Tailscale, LUKS/TRIM, Benachrichtigung
-- name: Basis für alle VMs
-  hosts: vms
+# Basis-Härtung für alle Linux-Hosts (VMs und Container): User/SSH, Firewall, Updates,
+# Tailscale, Benachrichtigung. Danach VM-spezifisches (Guest-Agent, LUKS-Tools) nur auf vms.
+# Frische Container (Proxmox-LXC-Template) haben evtl. weder python3 noch sudo.
+# Nur beim Bootstrap als root: beides per raw nachinstallieren, bevor Fakten gesammelt werden.
+- name: Bootstrap-Voraussetzungen (python3, sudo)
+  hosts: linux
+  gather_facts: false
+  tasks:
+    - name: Python 3 und sudo installieren (nur Bootstrap als root)
+      ansible.builtin.raw: >-
+        command -v python3 >/dev/null && command -v sudo >/dev/null
+        || (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 sudo)
+      register: base_bootstrap_raw
+      changed_when: "'Setting up' in base_bootstrap_raw.stdout"
+      when:
+        - homelab_bootstrap | default(false) | bool
+        - ansible_user == 'root'
+      tags: [always]
+
+- name: Basis für alle Linux-Hosts
+  hosts: linux
   become: true
 
   pre_tasks:
@@ -30,13 +48,15 @@
     - role: base
       tags: [base]
 
-  # Beim Bootstrap läuft die Verbindung über die LAN-IP. Nach dem Aktivieren der
-  # Firewall ist SSH nur noch über Tailscale erlaubt; daher hier umschalten, damit
-  # die folgenden Plays (z.B. paperless.yml) im selben Lauf weiterarbeiten.
+  # Beim Bootstrap läuft die Verbindung über die LAN-IP (ggf. als root bei Containern).
+  # Nach dem Aktivieren der Firewall ist SSH nur noch über Tailscale erlaubt und root-Login
+  # durch die SSH-Härtung abgeschaltet; daher Host und User umschalten, damit die folgenden
+  # Plays (z.B. paperless.yml) im selben Lauf weiterarbeiten.
   post_tasks:
-    - name: Verbindung auf Tailscale umstellen (nach Bootstrap)
+    - name: Verbindung auf Tailscale und Admin-User umstellen (nach Bootstrap)
       ansible.builtin.set_fact:
-        ansible_host: "{{ inventory_hostname }}"
+        ansible_host: "{{ inventory_hostname ~ '.' ~ base_tailscale_tailnet }}"
+        ansible_user: "{{ base_admin_user }}"
       when: homelab_bootstrap | default(false) | bool
       tags: [always]
 
@@ -49,3 +69,12 @@
         timeout: 120
       when: homelab_bootstrap | default(false) | bool
       tags: [always]
+
+# VM-spezifisch: QEMU-Guest-Agent und LUKS-Tools (nicht für LXC-Container).
+- name: VM-Ergänzungen
+  hosts: vms
+  become: true
+
+  roles:
+    - role: vm
+      tags: [vm]

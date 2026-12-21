@@ -1,0 +1,4 @@
+---
+vm_packages:
+  - qemu-guest-agent
+  - cryptsetup

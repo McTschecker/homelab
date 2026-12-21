@@ -1,6 +1,6 @@
 # {{ ansible_managed }}
 [Unit]
-Description=Tägliches Paperless-Backup
+Description=Tägliches Backup ({{ backup_service }})
 
 [Timer]
 OnCalendar={{ backup_schedule }}
