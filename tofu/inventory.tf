@@ -4,10 +4,17 @@ locals {
     for name, vm in proxmox_virtual_environment_vm.vm :
     name => try([for ip in flatten(vm.ipv4_addresses) : ip if !startswith(ip, "127.")][0], null)
   }
+
+  # Erste Nicht-Loopback-IPv4 je Container (ipv4: Map Interface => Adresse)
+  ct_ips = {
+    for name, ct in proxmox_virtual_environment_container.ct :
+    name => try([for ip in values(ct.ipv4) : ip if !startswith(ip, "127.")][0], null)
+  }
 }
 
 # Zweite Ansible-Inventory-Quelle (ansible.cfg: inventory = hosts.yml,hosts.tofu.yml).
-# Gruppe tofu_vms liegt unter vms => playbooks/base.yml erfasst die VMs automatisch.
+# Gruppen tofu_vms (unter vms) und tofu_cts (unter cts) liegen unter linux => playbooks/base.yml
+# erfasst sie automatisch. Container verbinden sich anfangs als root (homelab_bootstrap_user).
 resource "local_file" "ansible_inventory" {
   filename             = "${path.root}/../hosts.tofu.yml"
   file_permission      = "0644"
@@ -17,11 +24,27 @@ resource "local_file" "ansible_inventory" {
     yamlencode({
       all = {
         children = {
-          vms = {
+          linux = {
             children = {
-              tofu_vms = {
-                hosts = {
-                  for name, ip in local.vm_ips : name => { homelab_lan_ip = ip }
+              vms = {
+                children = {
+                  tofu_vms = {
+                    hosts = {
+                      for name, ip in local.vm_ips : name => { homelab_lan_ip = ip }
+                    }
+                  }
+                }
+              }
+              cts = {
+                children = {
+                  tofu_cts = {
+                    hosts = {
+                      for name, ip in local.ct_ips : name => {
+                        homelab_lan_ip         = ip
+                        homelab_bootstrap_user = "root"
+                      }
+                    }
+                  }
                 }
               }
             }

@@ -1,7 +1,13 @@
 ---
 # Gesamtes Homelab. Einzelne Teile: ansible-playbook playbooks/<name>.yml
-- name: Basis für alle VMs
+- name: Basis für alle Linux-Hosts (VMs und CTs)
   ansible.builtin.import_playbook: playbooks/base.yml
 
 - name: Paperless-ngx
   ansible.builtin.import_playbook: playbooks/paperless.yml
+
+- name: Pocket ID (OIDC für das Homelab)
+  ansible.builtin.import_playbook: playbooks/pocket-id.yml
+
+- name: Wardrowbe
+  ansible.builtin.import_playbook: playbooks/wardrowbe.yml

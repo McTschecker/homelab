@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# paperless-backup-check.sh – wöchentliche Integritätsprüfung des restic-Repos.
+# homelab-backup-check.sh – wöchentliche Integritätsprüfung des restic-Repos.
 # Liest zusätzlich einen zufälligen Teil der Daten (Standard 5 %) tatsächlich zurück.
 set -euo pipefail
 

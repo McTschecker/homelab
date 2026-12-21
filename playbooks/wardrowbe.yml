@@ -1,0 +1,45 @@
+---
+# Wardrowbe (LXC-Container) inkl. Backup und Auto-Update. Setzt playbooks/base.yml voraus.
+- name: Wardrowbe
+  hosts: wardrowbe
+  become: true
+
+  pre_tasks:
+    # include_vars statt vars_files: wird erst zur Laufzeit entschlüsselt, nicht beim
+    # Syntax-Check (ansible-lint läuft so ohne Vault-Passwort).
+    - name: Secrets laden (secrets.yml)
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../secrets.yml"
+      no_log: true
+      tags: [always]
+
+    - name: Sicherstellen, dass keine Platzhalter mehr gesetzt sind
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.vars', item) | string) is not search('CHANGEME')
+        fail_msg: "Variable '{{ item }}' enthält noch den Platzhalter CHANGEME (group_vars/all.yml, host_vars/ oder secrets.yml)."
+        quiet: true
+      tags: [always]
+      loop:
+        - wardrowbe_url
+        - wardrowbe_oidc_client_id
+        - wardrowbe_users
+        - wardrowbe_hermes_login
+        - wardrowbe_forward_auth_secret
+        - wardrowbe_hermes_api_key
+        - wardrowbe_secret_key
+        - wardrowbe_nextauth_secret
+        - wardrowbe_db_password
+        - wardrowbe_ai_api_key
+        - backup_nextcloud_url
+        - backup_nextcloud_user
+        - backup_nextcloud_app_password
+        - backup_restic_password
+
+  roles:
+    - role: docker
+      tags: [docker]
+    - role: wardrowbe
+      tags: [wardrowbe]
+    - role: backup
+      tags: [backup]

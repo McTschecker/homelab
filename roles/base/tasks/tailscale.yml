@@ -57,4 +57,26 @@
                '--hostname=' ~ base_tailscale_hostname] + base_tailscale_extra_args }}"
   when: not base_tailscale_running
   changed_when: true
-  no_log: true
+
+- name: Aktuelle tailscale-serve-Konfiguration lesen
+  ansible.builtin.command: tailscale serve status --json
+  register: base_tailscale_serve_status
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  when: base_tailscale_serve | length > 0
+
+- name: Dienste per HTTPS im Tailnet bereitstellen (tailscale serve)
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - serve
+      - --bg
+      - "--https={{ item.https_port }}"
+      - "{{ item.target }}"
+  # Idempotent wie in der Paperless-Rolle: nur wenn das Ziel noch nicht konfiguriert ist.
+  when: (item.target | regex_replace('^https?://', '')) not in base_tailscale_serve_status.stdout | default('')
+  changed_when: true
+  loop: "{{ base_tailscale_serve }}"
+  loop_control:
+    label: "{{ item.https_port }} -> {{ item.target }}"

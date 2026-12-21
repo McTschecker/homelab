@@ -1,0 +1,36 @@
+---
+# Pocket ID (OIDC-Provider) inkl. Backup und Auto-Update. Setzt playbooks/base.yml voraus.
+- name: Pocket ID
+  hosts: pocket-id
+  become: true
+
+  pre_tasks:
+    # include_vars statt vars_files: wird erst zur Laufzeit entschlüsselt, nicht beim
+    # Syntax-Check (ansible-lint läuft so ohne Vault-Passwort).
+    - name: Secrets laden (secrets.yml)
+      ansible.builtin.include_vars:
+        file: "{{ playbook_dir }}/../secrets.yml"
+      no_log: true
+      tags: [always]
+
+    - name: Sicherstellen, dass keine Platzhalter mehr gesetzt sind
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.vars', item) | string) is not search('CHANGEME')
+        fail_msg: "Variable '{{ item }}' enthält noch den Platzhalter CHANGEME (group_vars/all.yml, host_vars/ oder secrets.yml)."
+        quiet: true
+      tags: [always]
+      loop:
+        - pocket_id_url
+        - pocket_id_encryption_key
+        - backup_nextcloud_url
+        - backup_nextcloud_app_password
+        - backup_restic_password
+
+  roles:
+    - role: docker
+      tags: [docker]
+    - role: pocket_id
+      tags: [pocket_id]
+    - role: backup
+      tags: [backup]

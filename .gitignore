@@ -8,6 +8,7 @@ __pycache__/
 # terraform.tfstate ist verschlüsselt und wird committet (Prüfung im pre-commit-Hook).
 tofu/.terraform/
 tofu/secrets.auto.tfvars
+tofu/root-ticket.auto.tfvars
 tofu/*.tfplan
 tofu/*.tfstate.backup
 tofu/crash.log

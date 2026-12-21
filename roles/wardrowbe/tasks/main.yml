@@ -1,0 +1,174 @@
+---
+- name: Wardrowbe-Variablen prüfen
+  ansible.builtin.assert:
+    that:
+      - wardrowbe_url is match('^https://')
+      - wardrowbe_secret_key | length >= 32
+      - wardrowbe_nextauth_secret | length >= 32
+      - wardrowbe_db_password | length > 0
+      - wardrowbe_oidc_issuer_url is match('^https://')
+      - wardrowbe_oidc_client_id | length > 0
+      - "(\"'\" not in wardrowbe_secret_key ~ wardrowbe_nextauth_secret ~ wardrowbe_db_password ~ wardrowbe_oidc_client_secret ~ wardrowbe_ai_api_key)"
+      - "('$' not in wardrowbe_db_password)"
+    fail_msg: >-
+      wardrowbe_url (https), wardrowbe_secret_key und wardrowbe_nextauth_secret (>= 32 Zeichen),
+      wardrowbe_db_password (ohne $), OIDC-Issuer und -Client-ID müssen gesetzt sein;
+      Secrets dürfen kein ' enthalten.
+    quiet: true
+
+- name: Forward-Auth und Hermes-Zugang prüfen
+  ansible.builtin.assert:
+    that:
+      - wardrowbe_forward_auth_secret | length >= 32
+      - wardrowbe_forward_auth_secret is match('^[!-~]+$')
+      - "\"'\" not in wardrowbe_forward_auth_secret ~ wardrowbe_hermes_api_key"
+      - wardrowbe_hermes_api_key | length >= 32
+      - wardrowbe_hermes_api_key is match('^[!-~]+$')
+      - wardrowbe_users | length > 0
+      - wardrowbe_users | rejectattr('email', 'match', '^[^@ ]+@[^@ ]+\\.[^@ ]+$') | list | length == 0
+      - wardrowbe_hermes_login | length > 0
+      - >-
+        wardrowbe_hermes_login in (wardrowbe_users | map(attribute='login') | list)
+        or wardrowbe_hermes_email is match('^[^@ ]+@[^@ ]+\\.[^@ ]+$')
+    fail_msg: >-
+      FORWARD_AUTH_SECRET und Hermes-API-Key: mindestens 32 sichtbare ASCII-Zeichen ohne Leerzeichen
+      und ohne ', wardrowbe_users mit gültigen E-Mails; wardrowbe_hermes_login aus wardrowbe_users oder mit wardrowbe_hermes_email.
+    quiet: true
+
+- name: Compose-Verzeichnis
+  ansible.builtin.file:
+    path: "{{ wardrowbe_compose_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+# Postgres und Redis setzen die Rechte ihrer Daten beim Start selbst. Backend/Image-Worker
+# chown'en uploads und rembg_models beim Start auf PUID (nur bei abweichendem Besitzer).
+- name: Datenverzeichnisse (Backend-User)
+  ansible.builtin.file:
+    path: "{{ wardrowbe_compose_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ wardrowbe_backend_uid }}"
+    group: "{{ wardrowbe_backend_gid }}"
+    mode: "0750"
+  loop: [uploads, rembg_models]
+
+- name: Datenverzeichnisse (Datenbank, Redis)
+  ansible.builtin.file:
+    path: "{{ wardrowbe_compose_dir }}/{{ item.path }}"
+    state: directory
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: postgres, mode: "0755"}
+    - {path: redis, mode: "0755"}
+    - {path: backup, mode: "0700"}
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Compose.yml
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ wardrowbe_compose_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+# Verzeichnis statt Einzeldatei mounten: template ersetzt die Datei atomar (neue Inode),
+# ein Einzeldatei-Bind-Mount sähe danach weiter die alte Version.
+- name: Caddy-Konfigurationsverzeichnis
+  ansible.builtin.file:
+    path: "{{ wardrowbe_compose_dir }}/caddy"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Caddyfile (vor dem Ersetzen mit caddy validate geprüft)
+  ansible.builtin.template:
+    src: Caddyfile.j2
+    dest: "{{ wardrowbe_compose_dir }}/caddy/Caddyfile"
+    owner: root
+    group: root
+    mode: "0644"
+    validate: >-
+      docker run --rm -e HERMES_API_KEY=validate -e FORWARD_AUTH_SECRET=validate
+      -v %s:/etc/caddy/Caddyfile:ro {{ wardrowbe_image_caddy }}
+      caddy validate --adapter caddyfile --config /etc/caddy/Caddyfile
+  register: wardrowbe_caddyfile
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: .env (enthält Secrets)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ wardrowbe_compose_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Konfiguration für Hook-Skripte
+  ansible.builtin.template:
+    src: wardrowbe.env.j2
+    dest: /etc/homelab/wardrowbe.env
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Hook-Verzeichnisse
+  ansible.builtin.file:
+    path: "/usr/local/lib/homelab/{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [backup-hooks, update-hooks]
+
+- name: Backup-Pre-Hook (pg_dump)
+  ansible.builtin.copy:
+    src: backup-pre-hook.sh
+    dest: /usr/local/lib/homelab/backup-hooks/pre
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Update-Post-up-Hook (Alembic-Migrationen)
+  ansible.builtin.copy:
+    src: update-post-up.sh
+    dest: /usr/local/lib/homelab/update-hooks/post-up
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Stack starten
+  ansible.builtin.command:
+    cmd: docker compose up -d --remove-orphans --wait --wait-timeout 900
+    chdir: "{{ wardrowbe_compose_dir }}"
+  register: wardrowbe_up
+  changed_when: >-
+    (wardrowbe_up.stderr | default('')) is search('Created|Started|Recreated|Recreate|Starting')
+  when: wardrowbe_stack_started
+  # Im Check-Mode auf einem frischen Host fehlt Docker noch.
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# Caddy liest das Caddyfile nur beim Start; Bind-Mount einer geänderten Datei -> neu laden.
+- name: Caddy neu laden (Caddyfile geändert)
+  ansible.builtin.command:
+    cmd: docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+    chdir: "{{ wardrowbe_compose_dir }}"
+  changed_when: true
+  when:
+    - wardrowbe_stack_started
+    - wardrowbe_caddyfile is changed
+    - wardrowbe_up is not changed
+  ignore_errors: "{{ ansible_check_mode }}"
+
+# Das Backend migriert beim Start nicht selbst; alembic upgrade head ist idempotent.
+- name: Datenbankmigrationen
+  ansible.builtin.command:
+    cmd: docker compose exec -T backend alembic upgrade head
+    chdir: "{{ wardrowbe_compose_dir }}"
+  register: wardrowbe_migrate
+  changed_when: (wardrowbe_migrate.stderr ~ wardrowbe_migrate.stdout) is search('Running upgrade')
+  when: wardrowbe_stack_started
+  ignore_errors: "{{ ansible_check_mode }}"

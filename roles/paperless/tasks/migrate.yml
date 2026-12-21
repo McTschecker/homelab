@@ -1,0 +1,37 @@
+---
+# Migration: das Paperless-eigene Update (paperless-update.*) wurde durch das generische
+# homelab-update.* der Rolle docker ersetzt. Alte Units und das Skript entfernen.
+- name: Alte Update-Units suchen
+  ansible.builtin.stat:
+    path: "/etc/systemd/system/{{ item }}"
+  loop:
+    - paperless-update.timer
+    - paperless-update.service
+  register: paperless_old_units
+
+- name: Alte Update-Units stoppen und deaktivieren
+  ansible.builtin.systemd_service:
+    name: "{{ item.item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ paperless_old_units.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Alte Update-Units und -Skript entfernen
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/paperless-update.timer
+    - /etc/systemd/system/paperless-update.service
+    - /usr/local/sbin/paperless-update.sh
+  register: paperless_old_removed
+
+- name: Systemd neu laden (nach Migration)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: paperless_old_removed.changed  # noqa: no-handler
+  ignore_errors: "{{ ansible_check_mode }}"

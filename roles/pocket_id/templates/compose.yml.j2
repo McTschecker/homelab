@@ -1,0 +1,21 @@
+# {{ ansible_managed }}
+# Basis: offizielle Compose-Datei von Pocket ID (SQLite, Daten als Bind-Mount).
+name: pocket-id
+
+services:
+  pocket-id:
+    image: {{ pocket_id_image }}
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      # Nur lokal; erreichbar im Tailnet über `tailscale serve`.
+      - "127.0.0.1:{{ pocket_id_port }}:{{ pocket_id_port }}"
+    volumes:
+      - {{ pocket_id_dir }}/data:/app/data
+      - {{ pocket_id_dir }}/cache:/app/cache
+    healthcheck:
+      test: ["CMD", "/app/pocket-id", "healthcheck"]
+      interval: 1m30s
+      timeout: 5s
+      retries: 2
+      start_period: 10s

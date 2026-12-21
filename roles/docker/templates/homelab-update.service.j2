@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Update {{ docker_update_compose_dir }} (Backup, dann docker compose pull/up)
+Wants=network-online.target
+After=network-online.target docker.service
+Requires=docker.service
+OnFailure=homelab-notify-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/homelab-update.sh
+TimeoutStartSec=6h

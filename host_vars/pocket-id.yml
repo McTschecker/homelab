@@ -1,0 +1,31 @@
+---
+# =============================================================================
+# Pocket ID (OIDC-Provider mit Passkeys, Proxmox-LXC). Playbook: playbooks/pocket-id.yml
+# Secrets: secrets.yml (vault_pocket_id_*)
+# homelab_lan_ip kommt aus hosts.tofu.yml (von OpenTofu generiert).
+# =============================================================================
+
+# --- Pocket ID ---------------------------------------------------------------
+# Nur im Tailnet per HTTPS erreichbar (tailscale serve, Rolle base).
+pocket_id_url: "https://{{ inventory_hostname }}.{{ base_tailscale_tailnet }}"
+pocket_id_encryption_key: "{{ vault_pocket_id_encryption_key }}"
+# Rollender Major-Tag; Major-Wechsel nur manuell nach Doku (Export vorher!).
+# renovate: datasource=docker depName=ghcr.io/pocket-id/pocket-id
+pocket_id_image: "ghcr.io/pocket-id/pocket-id:v3"
+
+base_tailscale_serve:
+  - {https_port: 443, target: "http://127.0.0.1:{{ pocket_id_port | default(1411) }}"}
+
+# --- Auto-Update (Backup -> pull -> up -> prune) -----------------------------
+docker_update_compose_dir: /srv/pocket-id
+
+# --- Backup ------------------------------------------------------------------
+# Gesichert wird nur der konsistente Export (Pre-Hook), nicht die laufende SQLite-DB.
+backup_service: pocket-id
+backup_paths:
+  - /srv/pocket-id/backup
+backup_excludes: []
+backup_restic_repository: "rclone:nextcloud:Backups/pocket-id"
+backup_restic_password: "{{ vault_pocket_id_restic_password }}"
+backup_restic_host: pocket-id
+# Nextcloud-User und App-Passwort sind homelab-weit (group_vars/all.yml).

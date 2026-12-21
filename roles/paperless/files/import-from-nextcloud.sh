@@ -27,7 +27,7 @@ usage() {
 
 pi_require_root
 pi_load_env paperless.env
-pi_load_env backup.env
+pi_load_env import.env
 
 batch_size=${IMPORT_BATCH_SIZE:-100}
 skip_download=false
@@ -46,7 +46,7 @@ while (( $# > 0 )); do
 done
 
 [[ $batch_size =~ ^[1-9][0-9]*$ ]] || pi_die "Ungültige Batch-Größe: $batch_size"
-[[ -n ${IMPORT_SOURCE_DIR:-} ]] || pi_die "IMPORT_SOURCE_DIR ist leer (backup_import_source_dir)"
+[[ -n ${IMPORT_SOURCE_DIR:-} ]] || pi_die "IMPORT_SOURCE_DIR ist leer (paperless_import_source_dir)"
 
 pi_lock import 0
 
@@ -91,7 +91,7 @@ ensure_dir() {
 
 download() {
   rclone listremotes | grep -qx "${IMPORT_REMOTE}:" \
-    || pi_die "rclone-Remote ${IMPORT_REMOTE} fehlt – backup_import_nextcloud_user/-app_password setzen und Playbook ausführen"
+    || pi_die "rclone-Remote ${IMPORT_REMOTE} fehlt – paperless_import_nextcloud_user/-app_password setzen und Playbook ausführen"
 
   pi_log "Ermittle Umfang von $source_path ..."
   local size_json count bytes avail

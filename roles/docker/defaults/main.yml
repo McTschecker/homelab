@@ -17,3 +17,9 @@ docker_conflicting_packages:
 
 docker_log_max_size: "10m"
 docker_log_max_file: 3
+
+# Auto-Update der Compose-Stacks (homelab-update.sh): Verzeichnis mit compose.yml.
+# Leer = keine Update-Units. Pro Host in host_vars setzen.
+docker_update_compose_dir: ""
+docker_update_enabled: true
+docker_update_schedule: "Sun *-*-* 03:30:00"

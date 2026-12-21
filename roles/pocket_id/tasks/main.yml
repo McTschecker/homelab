@@ -1,0 +1,79 @@
+---
+- name: Pocket-ID-Secrets prüfen
+  ansible.builtin.assert:
+    that:
+      - pocket_id_url is match('^https://[^/]+$')
+      - pocket_id_encryption_key | length >= 16
+      - "\"'\" not in pocket_id_encryption_key"
+    fail_msg: >-
+      pocket_id_url (https, ohne Pfad) und pocket_id_encryption_key (>= 16 Zeichen, ohne ')
+      müssen gesetzt sein.
+    quiet: true
+
+- name: Pakete (unzip für die Backup-Prüfung)
+  ansible.builtin.apt:
+    name: unzip
+    state: present
+
+- name: Compose-Verzeichnis
+  ansible.builtin.file:
+    path: "{{ pocket_id_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+# Das (distroless) Image läuft als nonroot 65532:65532 und braucht Schreibrechte auf data/ und cache/.
+- name: Datenverzeichnisse
+  ansible.builtin.file:
+    path: "{{ pocket_id_dir }}/{{ item }}"
+    state: directory
+    owner: "{{ pocket_id_uid }}"
+    group: "{{ pocket_id_uid }}"
+    mode: "0750"
+  loop: [data, cache]
+
+- name: Compose.yml
+  ansible.builtin.template:
+    src: compose.yml.j2
+    dest: "{{ pocket_id_dir }}/compose.yml"
+    owner: root
+    group: root
+    mode: "0640"
+
+- name: .env (enthält Secrets)
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ pocket_id_dir }}/.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Verzeichnis für Backup-Hooks
+  ansible.builtin.file:
+    path: /usr/local/lib/homelab/backup-hooks
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Backup-Pre-Hook (Pocket-ID-Export)
+  ansible.builtin.copy:
+    src: pocket-id-backup-pre.sh
+    dest: /usr/local/lib/homelab/backup-hooks/pre
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Stack starten
+  community.docker.docker_compose_v2:
+    project_src: "{{ pocket_id_dir }}"
+    state: present
+    pull: missing
+    remove_orphans: true
+    wait: true
+    wait_timeout: 300
+  when: pocket_id_stack_started
+  # Im Check-Mode auf einem frischen Host fehlt Docker noch.
+  ignore_errors: "{{ ansible_check_mode }}"

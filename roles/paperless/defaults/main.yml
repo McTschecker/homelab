@@ -36,12 +36,21 @@ paperless_extra_env: {}
 # Stack starten. Beim Disaster-Recovery zuerst false (Restore vor dem ersten Start).
 paperless_stack_started: true
 
-# Paperless per HTTPS im Tailnet bereitstellen (tailscale serve -> 127.0.0.1:port)
-paperless_tailscale_serve: true
+# HTTPS im Tailnet: base_tailscale_serve (host_vars), nicht in dieser Rolle.
 
-# Auto-Update
-paperless_update_enabled: true
-paperless_update_schedule: "Sun *-*-* 03:30:00"
+# Erstimport aus Nextcloud: rclone-Remote "nextcloud-import" mit dem eigenen Nextcloud-User
+# (eigene Datei /etc/homelab/rclone-import.conf, getrennt vom Backup-Remote)
+paperless_import_nextcloud_url: "{{ backup_nextcloud_url | default('') }}"
+paperless_import_nextcloud_user: ""
+paperless_import_nextcloud_app_password: ""
+paperless_import_source_dir: ""
+paperless_import_batch_size: 100
+paperless_import_include: "*.{pdf,PDF,docx,doc,odt,jpg,jpeg,png,tif}"
+paperless_import_exclude: "~$*"
+# Freier Platz (GB), der während des Imports mindestens übrig bleiben muss
+paperless_import_min_free_gb: 5
+# Minuten ohne Fortschritt in consume/, nach denen der nächste Batch trotzdem startet
+paperless_import_stall_minutes: 20
 
 # Paperless-AI (KI-Tagging/Titel, Chat mit dem Archiv, lokale OCR). Anbieter, Modell,
 # Keys, OCR und RAG werden in der Weboberfläche konfiguriert (gespeichert in

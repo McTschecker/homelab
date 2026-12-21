@@ -1,0 +1,25 @@
+---
+# Compose-Stack und Daten liegen zusammen unter /srv/pocket-id
+pocket_id_dir: /srv/pocket-id
+
+# Öffentliche URL im Tailnet (tailscale serve). Muss exakt der Adresse im Browser
+# entsprechen, sonst funktionieren Passkeys nicht. Kein Pfad am Ende.
+pocket_id_url: ""
+# Mindestens 16 Zeichen. Schützt Signaturschlüssel und gespeicherte Secrets; geht der
+# Key verloren, ist das Backup unbrauchbar -> nur in secrets.yml halten.
+pocket_id_encryption_key: ""
+
+# Port nur auf 127.0.0.1 des Containers; erreichbar im Tailnet über `tailscale serve`.
+pocket_id_port: 1411
+# User des Images (distroless nonroot); Besitzer von data/ und cache/
+pocket_id_uid: 65532
+
+# Rollender Major-Tag (v3 = aktuelle Major; Updates innerhalb von v3 sind ein Neustart,
+# Major-Upgrades brauchen manuelle Schritte -> nie :latest).
+pocket_id_image: "ghcr.io/pocket-id/pocket-id:v3"
+
+# Anonymen täglichen Heartbeat (Version + Instanz-ID) abschalten
+pocket_id_analytics_disabled: true
+
+# Stack starten. Beim Disaster-Recovery zuerst false (Restore vor dem ersten Start).
+pocket_id_stack_started: true

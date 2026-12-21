@@ -1,0 +1,18 @@
+---
+# Hooks für roles/backup (homelab-backup.sh): DB-Dump vorher, Paperless-AI danach wieder starten.
+- name: Hook-Verzeichnis
+  ansible.builtin.file:
+    path: /usr/local/lib/homelab/backup-hooks
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Backup-Hooks installieren
+  ansible.builtin.copy:
+    src: "backup-hook-{{ item }}"
+    dest: "/usr/local/lib/homelab/backup-hooks/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [pre, post]

@@ -30,6 +30,8 @@
     name: "{{ base_hostname }}"
     use: systemd
   # Im Check-Mode auf einem frischen Host ist dbus evtl. noch nicht installiert.
+  # In LXC-Containern setzt Proxmox den Hostnamen selbst (aus der CT-Konfiguration).
+  when: ansible_facts['virtualization_type'] | default('') != 'lxc'
   ignore_errors: "{{ ansible_check_mode }}"
 
 - name: Hostname in /etc/hosts

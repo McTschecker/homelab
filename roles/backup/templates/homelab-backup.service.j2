@@ -1,12 +1,13 @@
 # {{ ansible_managed }}
 [Unit]
-Description=Paperless Update (Backup, dann docker compose pull/up)
+Description=Backup {{ backup_service }} (restic nach Nextcloud)
 Wants=network-online.target
 After=network-online.target docker.service
-Requires=docker.service
 OnFailure=homelab-notify-failure@%n.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/paperless-update.sh
-TimeoutStartSec=6h
+ExecStart=/usr/local/sbin/homelab-backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=12h

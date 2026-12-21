@@ -3,6 +3,7 @@ base_hostname: "{{ inventory_hostname }}"
 base_timezone: Europe/Berlin
 
 base_admin_user: admin
+# Öffentliche SSH-Schlüssel des Admin-Users (Pflicht, wird in authorized_keys installiert)
 base_admin_ssh_pubkeys: []
 base_admin_passwordless_sudo: false
 
@@ -19,14 +20,9 @@ base_packages:
   - unattended-upgrades
   - apt-listchanges
   - needrestart
-  - cryptsetup
   - util-linux
-  - qemu-guest-agent
   - tmux
   - htop
-
-# LUKS
-base_luks_ensure_discard: true
 
 # Firewall: eingehend nur Tailscale (+ Loopback, ICMP)
 base_firewall_enabled: true
@@ -36,7 +32,7 @@ base_firewall_tailnet_tcp_ports: [22, 443]
 # (z.B. "origin=Tailscale") können hier ergänzt werden.
 base_unattended_extra_origins: []
 
-# Täglicher Reboot-Check
+# Täglicher Reboot-Check (meldet nur; der Neustart erfolgt manuell)
 base_reboot_check_schedule: "*-*-* 08:00:00"
 
 # Tailscale
@@ -44,6 +40,10 @@ base_tailscale_hostname: "{{ base_hostname }}"
 base_tailscale_tailnet: ""
 base_tailscale_auth_key: ""
 base_tailscale_extra_args: []
+# Dienste per `tailscale serve` im Tailnet bereitstellen, z.B.
+#   - {https_port: 443, target: "http://127.0.0.1:8000"}
+# Die HTTPS-Ports müssen zusätzlich in base_firewall_tailnet_tcp_ports freigegeben sein.
+base_tailscale_serve: []
 
 # Benachrichtigung (Home-Assistant-Webhook)
 base_notify_webhook_url: ""

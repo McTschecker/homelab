@@ -19,3 +19,21 @@ vms = {
   #   tags    = ["dns"]
   # }
 }
+
+# Container (LXC): Eintrag hinzufügen, dann `tofu apply`.
+containers = {
+  pocket-id = {
+    vmid    = 120
+    cores   = 1
+    memory  = 512
+    disk_gb = 4
+    tags    = ["oidc"]
+  }
+  wardrowbe = {
+    vmid    = 121
+    cores   = 2
+    memory  = 3072
+    disk_gb = 20
+    tags    = ["wardrowbe"]
+  }
+}

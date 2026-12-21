@@ -10,8 +10,15 @@
 base_timezone: Europe/Berlin
 base_admin_user: lisa
 base_admin_ssh_pubkeys:
+  - "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB865P/IEW2+SD6jwhkSdqyH5RMpJ4UDR/1AmMCn9xhW fabian-mbp"
 # true = sudo ohne Passwort (bequem, v.a. für ansible-pull). Standard: sudo mit Passwort (-K).
 base_admin_passwordless_sudo: true
+
+# Jump-Host für den Bootstrap über die LAN-IP. Der Proxmox-Host erreicht das Gast-VLAN immer,
+# der Mac über die Tailscale-Subnet-Route nicht. Ansible-Läufe brauchen am Mac Tailscale
+# (nicht WireGuard): nach dem Bootstrap geht SSH nur noch übers Tailnet.
+# Leer = direkt über die LAN-IP (z.B. wenn der Mac im selben LAN ist).
+homelab_bootstrap_jump: "root@proxmox.{{ base_tailscale_tailnet }}"
 
 # --- Tailscale ---------------------------------------------------------------
 # Tailnet-DNS-Name aus der Admin-Konsole (DNS-Seite), z.B. tail1a2b3c.ts.net
@@ -25,8 +32,8 @@ base_tailscale_extra_args: []
 base_notify_webhook_url: "{{ vault_notify_webhook_url }}"
 
 # --- Offsite-Backup: Nextcloud (Hetzner) -------------------------------------
-# Ein eigener Nextcloud-User nur für Backups; jeder Dienst bekommt darunter ein
-# eigenes restic-Repo (backup_restic_repository in host_vars) mit eigenem Passwort.
+# EIN Nextcloud-User nur für Backups (homelab-weit, ein App-Passwort); jeder Dienst bekommt
+# darunter ein eigenes restic-Repo (backup_restic_repository in host_vars) mit eigenem Passwort.
 backup_nextcloud_url: "https://nxc.darkladen.de"
 backup_nextcloud_user: paperless-ngx-backup
 backup_nextcloud_app_password: "{{ vault_nextcloud_backup_app_password }}"

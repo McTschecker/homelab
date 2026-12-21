@@ -11,6 +11,31 @@ variable "proxmox_api_token" {
   }
 }
 
+variable "proxmox_root_password" {
+  description = "Passwort von root@pam; nur für LXC-Container (Geräte-Passthrough/keyctl erfordern root@pam, kein Token)"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = length(var.proxmox_root_password) > 0
+    error_message = "proxmox_root_password darf nicht leer sein."
+  }
+}
+
+variable "proxmox_root_auth_ticket" {
+  description = "Proxmox-Ticket für root@pam (2FA); erzeugt von scripts/proxmox-root-ticket.sh in root-ticket.auto.tfvars"
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
+variable "proxmox_root_csrf_token" {
+  description = "CSRF-Token zum Ticket aus scripts/proxmox-root-ticket.sh"
+  type        = string
+  sensitive   = true
+  default     = null
+}
+
 variable "state_passphrase" {
   description = "Passphrase für die State-Verschlüsselung (zusätzlich im Passwortmanager!)"
   type        = string
@@ -51,6 +76,12 @@ variable "datastore_disk" {
   description = "Storage für VM-Disk, EFI-Disk und cloud-init-Drive"
   type        = string
   default     = "local-lvm"
+}
+
+variable "template_datastore" {
+  description = "Storage (Inhaltstyp vztmpl) für das LXC-Template"
+  type        = string
+  default     = "local"
 }
 
 variable "vendor_data_file_id" {
@@ -120,5 +151,45 @@ variable "vms" {
   validation {
     condition     = alltrue([for vm in values(var.vms) : vm.vmid != var.template_vmid])
     error_message = "vmid darf nicht die des Templates sein."
+  }
+}
+
+# --- Container (LXC) ----------------------------------------------------------
+
+variable "containers" {
+  description = "Unprivilegierte LXC-Container; Schlüssel = Hostname = Ansible-Inventory-Name = Tailscale-Name"
+  type = map(object({
+    vmid    = number
+    cores   = optional(number, 1)
+    memory  = optional(number, 512) # MiB, Swap fest 512
+    disk_gb = optional(number, 4)
+    tags    = optional(list(string), [])
+    started = optional(bool, true)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for name in keys(var.containers) : can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?$", name))])
+    error_message = "Container-Namen: nur a-z, 0-9 und '-' (nicht am Anfang/Ende)."
+  }
+
+  validation {
+    condition     = length(distinct([for ct in values(var.containers) : ct.vmid])) == length(var.containers)
+    error_message = "Jeder Container braucht eine eigene vmid."
+  }
+
+  validation {
+    condition     = alltrue([for ct in values(var.containers) : ct.vmid != var.template_vmid])
+    error_message = "vmid darf nicht die des Templates sein."
+  }
+
+  validation {
+    condition     = length(setintersection([for ct in values(var.containers) : ct.vmid], [for vm in values(var.vms) : vm.vmid])) == 0
+    error_message = "Container-vmid darf nicht mit der vmid einer VM kollidieren."
+  }
+
+  validation {
+    condition     = length(setintersection(keys(var.containers), keys(var.vms))) == 0
+    error_message = "Container- und VM-Namen müssen verschieden sein."
   }
 }

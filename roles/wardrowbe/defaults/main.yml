@@ -1,0 +1,74 @@
+---
+wardrowbe_compose_dir: /srv/wardrowbe
+# Öffentliche URL im Tailnet (tailscale serve -> Caddy). Wird für APP_URL und NEXTAUTH_URL genutzt.
+wardrowbe_url: ""
+
+# Image-Tags: Postgres/Redis auf die Major-Version gepinnt (wie Upstream), App-Images rollen.
+wardrowbe_image_backend: "ghcr.io/anyesh/wardrowbe:backend-latest"
+wardrowbe_image_frontend: "ghcr.io/anyesh/wardrowbe:frontend-latest"
+wardrowbe_image_db: "docker.io/library/postgres:15-alpine"
+wardrowbe_image_redis: "docker.io/library/redis:7-alpine"
+wardrowbe_image_caddy: "docker.io/library/caddy:2"
+
+wardrowbe_db_name: wardrobe
+wardrowbe_db_user: wardrobe
+wardrowbe_db_password: ""
+wardrowbe_secret_key: ""
+wardrowbe_nextauth_secret: ""
+
+# Besitzer der Bind-Mounts: Backend läuft als PUID/PGID 1000, Frontend (Upstream-Default) 1001.
+# Die Entrypoints mappen den Container-User auf diese IDs und chown'en uploads/rembg_models selbst.
+wardrowbe_backend_uid: 1000
+wardrowbe_backend_gid: 1000
+wardrowbe_frontend_uid: 1001
+wardrowbe_frontend_gid: 1001
+
+# Host-Port von Caddy (nur localhost; tailscale serve zeigt darauf)
+wardrowbe_port: 8080
+
+# --- Auth ---------------------------------------------------------------------
+# Browser: Forward-Auth mit der Tailscale-Identität (Caddy übersetzt Tailscale-User-Login).
+# Mobile-App: OIDC (Pocket ID, Public Client mit PKCE). Upstream erlaubt beides parallel,
+# zeigt im Browser dann aber nur Forward-Auth.
+wardrowbe_oidc_issuer_url: ""
+wardrowbe_oidc_client_id: ""
+# Nur für vertrauliche Clients; der App-Client ist public (kein Secret).
+wardrowbe_oidc_client_secret: ""
+wardrowbe_oidc_mobile_client_id: "{{ wardrowbe_oidc_client_id }}"
+wardrowbe_forward_auth_secret: ""
+
+# --- Hermes-Agent: statischer API-Key (Header X-Api-Key) -------------------------
+# Hermes arbeitet als dieselbe Forward-Auth-Identität wie der Besitzer im Browser
+# (wardrowbe erlaubt nur EINE Proxy-Identität pro Konto).
+wardrowbe_hermes_api_key: ""
+wardrowbe_hermes_login: ""
+# Nur nötig, wenn wardrowbe_hermes_login NICHT in wardrowbe_users steht (eigenes Hermes-Konto)
+wardrowbe_hermes_email: ""
+
+# Wer sich im Browser per Tailscale anmelden darf: Tailscale-Login -> E-Mail (= E-Mail des
+# Pocket-ID-Kontos, damit App und Browser dasselbe wardrowbe-Konto nutzen) und Anzeigename.
+#   - {login: "name@github", email: "name@example.com", name: "Name"}
+wardrowbe_users: []
+
+# --- KI ----------------------------------------------------------------------
+wardrowbe_ai_base_url: "https://api.openai.com/v1"
+wardrowbe_ai_api_key: ""
+wardrowbe_ai_vision_model: gpt-4o
+wardrowbe_ai_text_model: gpt-4o
+
+# --- Caddy (ersetzt Upstream-nginx) -------------------------------------------
+# Entspricht NGINX_AI_TIMEOUT / NGINX_CLIENT_MAX_BODY_SIZE (Caddy-Syntax: MiB).
+wardrowbe_ai_timeout: 600
+wardrowbe_max_body_size: 50MiB
+# Proxies, die X-Forwarded-For anhängen: tailscale serve + Caddy = 2 (Upstream-Prod: nginx + externer Proxy = 2).
+wardrowbe_trusted_proxy_count: 2
+
+# MagicDNS des Hosts (tailscaled) für *.ts.net in den Containern
+wardrowbe_dns: 100.100.100.100
+
+# Weitere Umgebungsvariablen für Backend/Worker (z.B. NTFY_SERVER, SMTP_*)
+wardrowbe_extra_env: {}
+
+wardrowbe_timezone: Europe/Berlin
+# Stack starten. Beim Disaster-Recovery zuerst false (Restore vor dem ersten Start).
+wardrowbe_stack_started: true

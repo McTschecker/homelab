@@ -1,0 +1,152 @@
+# {{ ansible_managed }}
+# Basis: docker-compose.prod.yml von Wardrowbe, nginx durch Caddy ersetzt, Volumes als Bind-Mounts.
+# Secrets kommen aus .env (Interpolation), nicht aus dieser Datei.
+name: wardrowbe
+
+x-backend-env: &backend-env
+  PUID: "{{ wardrowbe_backend_uid }}"
+  PGID: "{{ wardrowbe_backend_gid }}"
+  DATABASE_URL: postgresql+asyncpg://{{ wardrowbe_db_user }}:${POSTGRES_PASSWORD:?}@postgres:5432/{{ wardrowbe_db_name }}
+  REDIS_URL: redis://redis:6379
+  SECRET_KEY: ${SECRET_KEY:?}
+  STORAGE_PATH: /data/uploads
+  APP_URL: ${APP_URL:?}
+  LOG_LEVEL: INFO
+  TZ: {{ wardrowbe_timezone }}
+  AI_BASE_URL: ${AI_BASE_URL:?}
+  AI_API_KEY: ${AI_API_KEY:-}
+  AI_VISION_MODEL: ${AI_VISION_MODEL:?}
+  AI_TEXT_MODEL: ${AI_TEXT_MODEL:?}
+  BG_REMOVAL_PROVIDER: rembg
+  BG_REMOVAL_MODEL: u2net
+{% for key, value in wardrowbe_extra_env.items() %}
+  {{ key }}: {{ value | to_json }}
+{% endfor %}
+
+# MagicDNS (tailscaled auf dem Host) zuerst, damit *.ts.net (Pocket ID) aufgelöst wird;
+# öffentliche Resolver als Fallback.
+x-dns: &dns
+  - {{ wardrowbe_dns }}
+  - 1.1.1.1
+  - 8.8.8.8
+
+services:
+  postgres:
+    image: {{ wardrowbe_image_db }}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: {{ wardrowbe_db_user }}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: {{ wardrowbe_db_name }}
+    volumes:
+      - {{ wardrowbe_compose_dir }}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U {{ wardrowbe_db_user }} -d {{ wardrowbe_db_name }}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: {{ wardrowbe_image_redis }}
+    restart: unless-stopped
+    volumes:
+      - {{ wardrowbe_compose_dir }}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    image: {{ wardrowbe_image_backend }}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_MOBILE_CLIENT_ID: ${OIDC_MOBILE_CLIENT_ID:-}
+      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
+      TRUSTED_PROXY_COUNT: "{{ wardrowbe_trusted_proxy_count }}"
+    volumes:
+      - {{ wardrowbe_compose_dir }}/uploads:/data/uploads
+    dns: *dns
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  worker:
+    image: {{ wardrowbe_image_backend }}
+    restart: unless-stopped
+    command: arq app.workers.worker.WorkerSettings
+    environment:
+      <<: *backend-env
+    volumes:
+      - {{ wardrowbe_compose_dir }}/uploads:/data/uploads
+    dns: *dns
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  image-worker:
+    image: {{ wardrowbe_image_backend }}
+    restart: unless-stopped
+    command: arq app.workers.image_worker.ImageWorkerSettings
+    environment:
+      <<: *backend-env
+      IMAGE_WORKER_CONCURRENCY: "1"
+    volumes:
+      - {{ wardrowbe_compose_dir }}/uploads:/data/uploads
+      - {{ wardrowbe_compose_dir }}/rembg_models:/opt/rembg/models
+    dns: *dns
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  frontend:
+    image: {{ wardrowbe_image_frontend }}
+    restart: unless-stopped
+    dns: *dns
+    environment:
+      PUID: "{{ wardrowbe_frontend_uid }}"
+      PGID: "{{ wardrowbe_frontend_gid }}"
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?}
+      BACKEND_URL: http://backend:8000
+      OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Interner Router (ersetzt nginx). Nur auf localhost; erreichbar im Tailnet über `tailscale serve`.
+  caddy:
+    image: {{ wardrowbe_image_caddy }}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:{{ wardrowbe_port }}:80"
+    environment:
+      HERMES_API_KEY: ${HERMES_API_KEY:?}
+      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
+    volumes:
+      - ./caddy:/etc/caddy:ro
+    depends_on:
+      - frontend
+      - backend

@@ -2,6 +2,11 @@
 - name: Systemgrundlagen
   ansible.builtin.import_tasks: system.yml
 
+# Tailscale vor der SSH-Härtung: Scheitert die Anmeldung (z.B. abgelaufener Auth-Key),
+# ist root-Login beim Bootstrap eines Containers noch möglich und der Lauf wiederholbar.
+- name: Tailscale
+  ansible.builtin.import_tasks: tailscale.yml
+
 - name: Benutzer und SSH-Härtung
   ansible.builtin.import_tasks: users_ssh.yml
 
@@ -10,9 +15,6 @@
 
 - name: Unattended-Upgrades und Reboot-Check
   ansible.builtin.import_tasks: upgrades.yml
-
-- name: Tailscale
-  ansible.builtin.import_tasks: tailscale.yml
 
 - name: Firewall
   ansible.builtin.import_tasks: firewall.yml
