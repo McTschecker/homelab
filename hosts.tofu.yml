@@ -1,0 +1,7 @@
+# GENERIERT von OpenTofu (tofu/inventory.tf). Nicht von Hand bearbeiten.
+"all":
+  "children":
+    "vms":
+      "children":
+        "tofu_vms":
+          "hosts": {}

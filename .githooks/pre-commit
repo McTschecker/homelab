@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Verhindert, dass secrets.yml (oder *vault.yml) unverschlüsselt committet wird.
+# Verhindert, dass Secrets unverschlüsselt committet werden:
+#   - secrets.yml (oder *vault.yml) ohne ansible-vault-Verschlüsselung
+#   - OpenTofu-Secrets (tofu/secrets.auto.tfvars)
+#   - OpenTofu-State (*.tfstate) ohne State-Verschlüsselung
 # Aktivieren: git config core.hooksPath .githooks
 set -euo pipefail
 
@@ -9,6 +12,16 @@ while IFS= read -r -d '' file; do
     secrets.yml | *vault.yml)
       if ! git show ":$file" | head -n1 | grep -qF "\$ANSIBLE_VAULT;"; then
         echo "FEHLER: $file ist nicht mit ansible-vault verschlüsselt." >&2
+        status=1
+      fi
+      ;;
+    *secrets.auto.tfvars | *.tfvars.json)
+      echo "FEHLER: $file enthält OpenTofu-Secrets und darf nicht committet werden." >&2
+      status=1
+      ;;
+    *.tfstate | *.tfstate.backup)
+      if ! git show ":$file" | grep -qF '"encrypted_data"'; then
+        echo "FEHLER: $file ist nicht verschlüsselt (OpenTofu State Encryption fehlt)." >&2
         status=1
       fi
       ;;

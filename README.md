@@ -18,8 +18,9 @@ Ziel ist Reproduzierbarkeit: Nach einem Totalausfall reichen
 
 ```
 homelab/
-├── ansible.cfg              # inventory = hosts.yml, Vault-Abfrage über scripts/vault-pass.sh
-├── hosts.yml                # ALLE Hosts des Homelabs
+├── ansible.cfg              # inventory = hosts.yml,hosts.tofu.yml, Vault-Abfrage über scripts/vault-pass.sh
+├── hosts.yml                # ALLE von Hand angelegten Hosts (z.B. paperless)
+├── hosts.tofu.yml           # GENERIERT von OpenTofu: VMs aus tofu/ (Gruppe tofu_vms unter vms)
 ├── secrets.yml              # ALLE Secrets (verschlüsselt, legst du aus secrets.yml.example an)
 ├── secrets.yml.example
 ├── site.yml                 # alles: importiert playbooks/*.yml
@@ -33,9 +34,10 @@ homelab/
 │   ├── docker/     # generisch: Docker Engine + Compose-Plugin aus dem offiziellen Repo
 │   ├── paperless/  # /opt/paperless (compose.yml, .env), /srv/paperless/*, tailscale serve, Update-Timer
 │   └── backup/     # restic, rclone, Backup/Check/Import-Skripte, systemd-Units
+├── tofu/                    # OpenTofu: VMs als Klon von Template 8000 (siehe „Weitere VMs per OpenTofu“)
 ├── scripts/vault-pass.sh    # fragt das Vault-Passwort einmal pro Lauf ab
 ├── requirements.yml
-└── .githooks/pre-commit     # verhindert eine unverschlüsselte secrets.yml im Commit
+└── .githooks/pre-commit     # verhindert unverschlüsselte secrets.yml, Tofu-Secrets und Klartext-State im Commit
 ```
 
 Auf der VM installierte Skripte:
@@ -67,10 +69,12 @@ Alle Timer laufen mit `Persistent=true`. Wird die VM erst später entsperrt, hol
 
 | Datei | Inhalt | Gilt für |
 |---|---|---|
-| `hosts.yml` | alle Hosts und Gruppen (`vms`, …) | alle Playbooks |
+| `hosts.yml` | von Hand angelegte Hosts und Gruppen (`vms`, …) | alle Playbooks |
+| `hosts.tofu.yml` | von OpenTofu erzeugt: Gruppe `tofu_vms` (unter `vms`) mit `homelab_lan_ip` | alle Playbooks |
 | `group_vars/all.yml` | `base_*` (Admin, SSH-Keys, Tailnet, Webhook), `backup_nextcloud_*`, Aufbewahrung | alle Hosts |
 | `host_vars/<host>.yml` | Host-spezifisches, z.B. `homelab_lan_ip`, `paperless_*` | ein Host, Vorrang vor `group_vars` |
-| `secrets.yml` | **alle** Secrets als `vault_*` | wird von jedem Playbook im ersten Pre-Task geladen (`include_vars`) |
+| `secrets.yml` | **alle** Ansible-Secrets als `vault_*` | wird von jedem Playbook im ersten Pre-Task geladen (`include_vars`) |
+| `tofu/secrets.auto.tfvars` | Proxmox-API-Token + State-Passphrase (gitignored) | nur OpenTofu |
 
 Variablen-Dateien enthalten nie Klartext-Secrets, sondern verweisen darauf, z.B.
 `base_tailscale_auth_key: "{{ vault_tailscale_auth_key }}"`.
@@ -80,7 +84,8 @@ fragt das Passwort bei jedem Lauf einmal im Terminal ab (ohne Echo, nichts wird 
 Kein Bitwarden-Abo und keine Organisation nötig. Das Passwort steht zusätzlich im (kostenlosen) Passwortmanager, siehe Abschnitt 5.
 
 **Neuer Dienst:**
-1. Host in `hosts.yml` (Gruppe `vms`) und `host_vars/<host>.yml` (mindestens `homelab_lan_ip`) eintragen.
+1. VM per OpenTofu anlegen (Abschnitt „Weitere VMs per OpenTofu“, trägt sie automatisch in `hosts.tofu.yml` ein)
+   **oder** von Hand: Host in `hosts.yml` (Gruppe `vms`) und `host_vars/<host>.yml` (mindestens `homelab_lan_ip`) eintragen.
 2. Secrets des Dienstes als `vault_<dienst>_*` in `secrets.yml` ergänzen (`ansible-vault edit secrets.yml`).
 3. Rolle unter `roles/<dienst>/`, Playbook `playbooks/<dienst>.yml` (mit dem `include_vars`-Pre-Task für `secrets.yml`, siehe `playbooks/paperless.yml`)
    und in `site.yml` importieren. `base` (und ggf. `docker`) bekommt der Host automatisch über `playbooks/base.yml`.
@@ -136,8 +141,7 @@ Die Webhook-URL `https://<ha>/api/webhook/paperless-<…>` ist ein Secret und ko
 ## 1. VM-Anlage in Proxmox inkl. LUKS
 
 > **Die VM existiert schon?** Dann prüfe in der VM mit `lsblk -o NAME,TYPE,MOUNTPOINT`, ob `/`
-> auf einem Gerät mit `TYPE crypt` liegt. Ohne LUKS bricht das Playbook bewusst ab
-> (`base_luks_required`). Neu installieren lässt sich die VM am einfachsten, solange noch keine Daten darauf sind.
+> auf einem Gerät mit `TYPE crypt` liegt. Neu installieren lässt sich die VM am einfachsten, solange noch keine Daten darauf sind.
 
 ### 1.1 Thin Pool prüfen (nicht überbuchen!)
 Auf dem Proxmox-Host:
@@ -208,7 +212,8 @@ Keys **exklusiv** und schaltet danach die Passwort-Anmeldung ab.
 ```bash
 pip install ansible-core ansible-lint     # oder: brew install ansible ansible-lint shellcheck
 ansible-galaxy collection install -r requirements.yml
-git config core.hooksPath .githooks       # Schutz vor unverschlüsseltem Vault
+git config core.hooksPath .githooks       # Schutz vor unverschlüsseltem Vault/State
+brew install opentofu                     # nur für neue VMs (tofu/)
 ```
 
 ### 2.2 Konfiguration
@@ -316,6 +321,71 @@ die Reihenfolge von gemischten `--include`/`--exclude`-Angaben nicht garantiert.
 - Sofortige Verarbeitung neuer Dokumente: in Paperless einen Workflow „Dokument hinzugefügt“ mit
   Webhook auf `http://paperless-ai:3000/api/webhook/document` anlegen (Details in der paperless-ai-Doku).
 
+## Weitere VMs per OpenTofu
+
+Neue VMs (ohne LUKS) entstehen mit OpenTofu als **Full Clone von Template 8000** (`debian-13-template`,
+cloud-init mit Vendor-Snippet `local:snippets/debian-13.yaml`, qemu-guest-agent, DHCP in VLAN 5).
+Paperless ist **nicht** in Tofu, es bleibt die manuell installierte LUKS-VM aus Abschnitt 1.
+
+| Datei | Zweck |
+|---|---|
+| `tofu/terraform.tfvars` | nicht geheim: Endpoint, Node, Admin-User, SSH-Keys und die Map `vms` |
+| `tofu/secrets.auto.tfvars` | Proxmox-API-Token + State-Passphrase (gitignored, Vorlage: `.example`) |
+| `tofu/terraform.tfstate` | **verschlüsselter** State (AES-GCM, Passphrase), wird committet |
+| `tofu/vms.tf` | VM-Definition; alle Hardware-Werte des Templates sind ausdrücklich gesetzt, weil beim Klonen sonst Provider-Defaults gelten |
+| `tofu/inventory.tf` | schreibt `hosts.tofu.yml` (Gruppe `tofu_vms` unter `vms`, `homelab_lan_ip` vom guest-agent) |
+
+### Einmalige Einrichtung
+
+1. Proxmox-Benutzer und API-Token mit eingeschränkten Rechten anlegen (auf dem Proxmox-Host, PVE 9):
+   ```bash
+   pveum role add TofuProvisioner -privs "VM.Allocate VM.Clone VM.Audit VM.PowerMgmt \
+     VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Cloudinit \
+     VM.Config.Options VM.Config.HWType VM.Config.CDROM VM.GuestAgent.Audit \
+     Datastore.AllocateSpace Datastore.Audit Sys.Audit SDN.Use SDN.Audit"
+   pveum user add tofu@pve
+   pveum aclmod / -user tofu@pve -role TofuProvisioner
+   pveum user token add tofu@pve homelab --privsep 0     # Ausgabe: Token-Secret (nur einmal sichtbar!)
+   ```
+   Meldet Tofu „permission check failed“, fehlt ein Recht: `pveum role modify TofuProvisioner -append 1 -privs "<Recht>"`.
+2. Secrets anlegen (Token und Passphrase zusätzlich in den Passwortmanager, Abschnitt 5):
+   ```bash
+   cd tofu
+   cp secrets.auto.tfvars.example secrets.auto.tfvars
+   openssl rand -base64 32          # State-Passphrase
+   $EDITOR secrets.auto.tfvars
+   tofu init                        # braucht schon die Passphrase (State-Verschlüsselung)
+   ```
+   Das Proxmox-Zertifikat auf `:8006` muss gültig sein (Tailscale-Name). Sonst `proxmox_insecure = true` in `terraform.tfvars`.
+
+### Neue VM
+
+1. Thin-Pool-Füllstand prüfen (Abschnitt 1.1, nicht überbuchen).
+2. In `tofu/terraform.tfvars` eintragen, z.B.:
+   ```hcl
+   vms = {
+     dns = { vmid = 110, cores = 2, memory = 2048, disk_gb = 16, tags = ["dns"] }
+   }
+   ```
+   Der Schlüssel (`dns`) ist Hostname, Ansible-Name und Tailscale-Name. Defaults: 1 Kern, 1024 MiB, 8 GB.
+3. Anlegen. Tofu klont, startet, wartet auf die IP vom guest-agent und schreibt `hosts.tofu.yml`:
+   ```bash
+   cd tofu && tofu plan -out=plan.tfplan && tofu apply plan.tfplan
+   tofu output vm_ips
+   ```
+4. Im Router eine **DHCP-Reservierung** für die angezeigte IP anlegen (sonst stimmt die Bootstrap-IP später nicht mehr).
+5. Optional `host_vars/<vm>.yml` für dienstspezifische Variablen, dann der erste Lauf über das LAN
+   (cloud-init legt `lisa` mit passwortlosem sudo an):
+   ```bash
+   ansible-playbook site.yml --limit dns -e homelab_bootstrap=true
+   ```
+   Danach ist die VM im Tailnet, alle weiteren Läufe wie in Abschnitt 2.4.
+6. Committen: `tofu/terraform.tfvars`, `tofu/terraform.tfstate`, `hosts.tofu.yml`.
+
+**VM entfernen:** Eintrag aus `vms` löschen, `tofu apply` (der Plan zeigt `destroy`), Maschine in der
+Tailscale-Admin-Konsole löschen, DHCP-Reservierung entfernen.
+**IP geändert?** `tofu apply -refresh-only` aktualisiert `hosts.tofu.yml`.
+
 ## Betrieb
 
 ```bash
@@ -398,7 +468,6 @@ Alternativ eine kleine Disk wählen, deren virtuelle Größe in den freien Pool 
    ansible-playbook site.yml -K --limit paperless \
      -e ansible_host=<IP-der-Test-VM> \
      -e base_hostname=paperless-restoretest \
-     -e base_luks_required=false \
      -e paperless_stack_started=false -e backup_timers_enabled=false -e paperless_update_enabled=false
    ```
    Vor dem Lauf prüfen, dass wirklich die Test-VM angesprochen wird: `ansible paperless -e ansible_host=<IP> -m ping`.
@@ -407,6 +476,29 @@ Alternativ eine kleine Disk wählen, deren virtuelle Größe in den freien Pool 
 5. Unter `https://paperless-restoretest.<tailnet>.ts.net` anmelden. Dokumentanzahl mit Produktion vergleichen
    (Dokumente-Ansicht), einige Originale und Archiv-PDFs öffnen, Volltextsuche testen, `document_sanity_checker` ausführen.
 6. Ergebnis mit Datum notieren, VM löschen, Maschine aus dem Tailnet entfernen.
+
+### Tofu-VMs nach einem Totalausfall
+
+`tofu apply` braucht **Template 8000** und das Snippet `/var/lib/vz/snippets/debian-13.yaml`, und beide liegen
+nur auf dem Proxmox-Host. Deshalb zuerst das Snippet zurückkopieren und das Template neu bauen. Beispiel, angelehnt an die aktuelle
+Template-Konfiguration:
+
+```bash
+wget https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-amd64.qcow2
+qm create 8000 --name debian-13-template --ostype l26 --machine q35 --bios ovmf \
+  --cpu host --cores 1 --numa 1 --memory 1024 --balloon 0 --agent 1 \
+  --scsihw virtio-scsi-pci --serial0 socket --vga serial0 \
+  --net0 virtio,bridge=vmbr0,tag=5,mtu=1 --efidisk0 local-lvm:1,pre-enrolled-keys=0
+qm set 8000 --virtio0 local-lvm:0,import-from=/root/debian-13-genericcloud-amd64.qcow2,discard=on
+qm resize 8000 virtio0 8G
+qm set 8000 --scsi1 local-lvm:cloudinit --boot order=virtio0 --ipconfig0 ip=dhcp,ip6=dhcp \
+  --cicustom vendor=local:snippets/debian-13.yaml
+qm template 8000
+```
+
+Danach neuen API-Token anlegen (siehe „Weitere VMs per OpenTofu“), in `tofu/secrets.auto.tfvars` eintragen und
+`tofu apply` ausführen. Der State im Git kennt die alten VMs noch. Tofu stellt fest, dass sie fehlen, und legt sie neu an.
+Danach wie unter „Neue VM“ ab Schritt 4 vorgehen. Die Daten kommen aus dem jeweiligen Backup des Dienstes.
 
 ---
 
@@ -417,6 +509,7 @@ Ohne diese Werte sind die Backups wertlos:
 - **Homelab-Vault-Passwort**: entschlüsselt `secrets.yml` und damit alle Secrets des Homelabs. Kostenlos geht das z.B. mit KeePassXC (lokale, verschlüsselte Datenbank) oder Bitwarden Free (ohne Organisation).
 - **restic-Passwort** zusätzlich separat: Damit kommst du auch ohne Repo/Vault an die Backups (`restic -r rclone:… restore`).
 - LUKS-Passphrase der VM
+- **OpenTofu-State-Passphrase** (ohne sie ist `tofu/terraform.tfstate` unlesbar) und Proxmox-API-Token `tofu@pve!homelab`
 - Zugang Nextcloud-Backup-User (inkl. App-Passwort) und Tailscale-Account
 - Paperless-Admin-Passwort und **2FA-Wiederherstellungscodes**
 - Ort des Git-Repos `homelab` (Remote-URL)
@@ -526,4 +619,6 @@ ansible-lint                                            # Profil "production" (.
 shellcheck -x roles/*/files/*.sh roles/backup/files/paperless-restic .githooks/pre-commit
 ansible-playbook site.yml --check -K
 shellcheck scripts/vault-pass.sh
+(cd tofu && tofu fmt -check -recursive && tofu validate)  # braucht secrets.auto.tfvars
+ansible-inventory --graph                               # tofu_vms unter vms
 ```

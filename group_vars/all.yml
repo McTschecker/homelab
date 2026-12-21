@@ -12,8 +12,6 @@ base_admin_user: lisa
 base_admin_ssh_pubkeys:
 # true = sudo ohne Passwort (bequem, v.a. für ansible-pull). Standard: sudo mit Passwort (-K).
 base_admin_passwordless_sudo: true
-# Wurzeldateisystem muss auf LUKS liegen; das Playbook bricht sonst ab.
-base_luks_required: true
 
 # --- Tailscale ---------------------------------------------------------------
 # Tailnet-DNS-Name aus der Admin-Konsole (DNS-Seite), z.B. tail1a2b3c.ts.net

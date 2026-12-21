@@ -26,7 +26,6 @@ base_packages:
   - htop
 
 # LUKS
-base_luks_required: true
 base_luks_ensure_discard: true
 
 # Firewall: eingehend nur Tailscale (+ Loopback, ICMP)
