@@ -27,28 +27,17 @@ wardrowbe_frontend_gid: 1001
 wardrowbe_port: 8080
 
 # --- Auth ---------------------------------------------------------------------
-# Browser: Forward-Auth mit der Tailscale-Identität (Caddy übersetzt Tailscale-User-Login).
-# Mobile-App: OIDC (Pocket ID, Public Client mit PKCE). Upstream erlaubt beides parallel,
-# zeigt im Browser dann aber nur Forward-Auth.
+# Pocket ID für Browser und App (PKCE). Optional eigener Web-Client mit Secret.
 wardrowbe_oidc_issuer_url: ""
 wardrowbe_oidc_client_id: ""
-# Nur für vertrauliche Clients; der App-Client ist public (kein Secret).
 wardrowbe_oidc_client_secret: ""
 wardrowbe_oidc_mobile_client_id: "{{ wardrowbe_oidc_client_id }}"
-wardrowbe_forward_auth_secret: ""
 
-# --- Hermes-Agent: statischer API-Key (Header X-Api-Key) -------------------------
-# Hermes arbeitet als dieselbe Forward-Auth-Identität wie der Besitzer im Browser
-# (wardrowbe erlaubt nur EINE Proxy-Identität pro Konto).
+# Nur der interne Hermes-Tokenservice verwendet Forward-Auth.
+wardrowbe_forward_auth_secret: ""
 wardrowbe_hermes_api_key: ""
 wardrowbe_hermes_login: ""
-# Nur nötig, wenn wardrowbe_hermes_login NICHT in wardrowbe_users steht (eigenes Hermes-Konto)
 wardrowbe_hermes_email: ""
-
-# Wer sich im Browser per Tailscale anmelden darf: Tailscale-Login -> E-Mail (= E-Mail des
-# Pocket-ID-Kontos, damit App und Browser dasselbe wardrowbe-Konto nutzen) und Anzeigename.
-#   - {login: "name@github", email: "name@example.com", name: "Name"}
-wardrowbe_users: []
 
 # --- KI ----------------------------------------------------------------------
 wardrowbe_ai_base_url: "https://api.openai.com/v1"

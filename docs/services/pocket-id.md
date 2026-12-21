@@ -20,11 +20,29 @@ Reihenfolge: `tofu apply` → Playbook `pocket-id` → Admin und OIDC-Client ein
    ```bash
    cd /srv/pocket-id && docker compose exec pocket-id /app/pocket-id one-time-access-token <user>
    ```
-3. **OIDC-Client für Wardrowbe:** *Administration → OIDC Clients* → neuer Client „wardrowbe“, **Public Client** und **PKCE** aktivieren,
-   Callback-URL `https://wardrowbe.<tailnet>/api/v1/auth/mobile-callback`. Die Client-ID nach `host_vars/wardrowbe.yml`
-   (`wardrowbe_oidc_client_id`). Es gibt kein Client-Secret.
+3. Unter *Administration → Clients* den Client „wardrowbe“ als **Public Client mit PKCE** anlegen.
+   Beide Callback-URLs einzeln eintragen und `<tailnet>` durch den tatsächlichen DNS-Suffix ersetzen.
+   - Browser `https://wardrowbe.<tailnet>/api/auth/callback/oidc`
+   - App `https://wardrowbe.<tailnet>/api/v1/auth/mobile-callback`
+
+   Unter *General → Advanced → Tokens* den [Signaturalgorithmus](https://pocket-id.org/docs/guides/clients#pick-a-signing-algorithm)
+   für diesen Client auf **RS256** setzen. NextAuth erwartet RS256. Das Wardrowbe-Backend akzeptiert RS256 und ES256.
+   Mit ML-DSA-65 scheitert die Anmeldung nach der Rückkehr von Pocket ID.
+
+   Den Zugriff auf die gewünschten Benutzer bzw. Gruppen beschränken. Die Client-ID in
+   `host_vars/wardrowbe.yml` als `wardrowbe_oidc_client_id` hinterlegen. Ein Public Client hat kein Secret.
 
 ## Backup
+
+Bei bereits installiertem Pocket ID mit vorhandenem Export-Hook lässt sich das Backup separat einrichten.
+Fehlt ein Snapshot für diesen Host und Dienst, startet das Playbook bei aktivierten Timern sofort die erste Sicherung.
+
+```bash
+ansible-playbook playbooks/pocket-id.yml --tags backup
+# Auf dem CT als root
+homelab-restic snapshots --host pocket-id --tag pocket-id --latest 1
+systemctl is-active homelab-backup.timer homelab-backup-check.timer
+```
 
 Der Pre-Hook erzeugt mit dem offiziellen, konsistenten Export (`docker compose run --rm -T pocket-id /app/pocket-id export --path -`)
 `/srv/pocket-id/backup/pocket-id-export.zip`. Nur dieses Verzeichnis liegt im restic-Repo, nicht die laufende SQLite-DB.
