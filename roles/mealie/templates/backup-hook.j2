@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd {{ mealie_dir | quote }}
+{% if phase == 'pre' %}
+# Marker vor dem Stop anlegen, damit der Post-Hook auch nach einem Fehler aufräumt.
+if docker compose ps --status running --services | grep -qx mealie; then
+  touch /run/mealie-backup-restart
+  docker compose stop mealie
+else
+  echo "Mealie läuft nicht; Backup abgebrochen" >&2
+  exit 1
+fi
+{% else %}
+if [[ -f /run/mealie-backup-restart ]]; then
+  docker compose up -d --wait mealie
+  rm -f /run/mealie-backup-restart
+fi
+{% endif %}

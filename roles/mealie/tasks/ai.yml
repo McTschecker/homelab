@@ -1,0 +1,48 @@
+---
+- name: Vorhandene KI-Anbieter abfragen
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ mealie_port }}/api/groups/ai-providers/settings"
+    headers:
+      Authorization: "Bearer {{ mealie_api_token }}"
+    return_content: true
+  register: mealie_ai_settings
+  no_log: true
+
+- name: Verwalteten Hetzner-Anbieter finden
+  ansible.builtin.set_fact:
+    mealie_ai_existing: "{{ mealie_ai_settings.json.providers | selectattr('name', 'equalto', 'Hetzner') | list }}"
+  no_log: true
+
+- name: Hetzner-Anbieter speichern
+  ansible.builtin.uri:
+    url: >-
+      http://127.0.0.1:{{ mealie_port }}/api/groups/ai-providers/providers{{ '/' ~ mealie_ai_existing[0].id if mealie_ai_existing | length > 0 else '' }}
+    method: "{{ 'PUT' if mealie_ai_existing | length > 0 else 'POST' }}"
+    headers:
+      Authorization: "Bearer {{ mealie_api_token }}"
+    body_format: json
+    body:
+      name: Hetzner
+      baseUrl: "{{ mealie_ai_base_url }}"
+      apiKey: "{{ mealie_ai_api_key }}"
+      model: "{{ mealie_ai_model }}"
+      timeout: 300
+    status_code: [200, 201]
+    return_content: true
+  register: mealie_ai_provider
+  no_log: true
+  changed_when: true
+
+- name: Hetzner als Standardanbieter aktivieren
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ mealie_port }}/api/groups/ai-providers/settings"
+    method: PUT
+    headers:
+      Authorization: "Bearer {{ mealie_api_token }}"
+    body_format: json
+    body:
+      defaultProviderId: "{{ mealie_ai_provider.json.id }}"
+      audioProviderId: "{{ mealie_ai_settings.json.audioProviderId }}"
+      imageProviderId: "{{ mealie_ai_settings.json.imageProviderId }}"
+  no_log: true
+  changed_when: mealie_ai_settings.json.defaultProviderId != mealie_ai_provider.json.id
