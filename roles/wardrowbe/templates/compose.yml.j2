@@ -64,13 +64,32 @@ services:
       <<: *backend-env
       OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?}
-      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      OIDC_MOBILE_CLIENT_ID: ${OIDC_MOBILE_CLIENT_ID:-}
-      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
+      OIDC_MOBILE_CLIENT_ID: ${OIDC_MOBILE_CLIENT_ID:?}
       TRUSTED_PROXY_COUNT: "{{ wardrowbe_trusted_proxy_count }}"
     volumes:
       - {{ wardrowbe_compose_dir }}/uploads:/data/uploads
     dns: *dns
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Nur Caddy sendet den Hermes-Login hierher. Das Haupt-Backend muss
+  # forward_auth=false melden, damit /login den OIDC-Button anzeigt.
+  hermes-auth:
+    image: {{ wardrowbe_image_backend }}
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      AI_API_KEY: ""
+      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
+      TRUSTED_PROXY_COUNT: "{{ wardrowbe_trusted_proxy_count }}"
     depends_on:
       postgres:
         condition: service_healthy
@@ -127,7 +146,6 @@ services:
       OIDC_ISSUER_URL: ${OIDC_ISSUER_URL:?}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?}
       OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
-      FORWARD_AUTH_SECRET: ${FORWARD_AUTH_SECRET:?}
     depends_on:
       - backend
     healthcheck:
@@ -150,3 +168,4 @@ services:
     depends_on:
       - frontend
       - backend
+      - hermes-auth

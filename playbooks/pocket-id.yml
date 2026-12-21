@@ -34,3 +34,24 @@
       tags: [pocket_id]
     - role: backup
       tags: [backup]
+
+  post_tasks:
+    - name: Erstes Pocket-ID-Backup sicherstellen
+      tags: [backup]
+      when:
+        - not ansible_check_mode
+        - backup_timers_enabled | bool
+        - pocket_id_stack_started | bool
+      block:
+        - name: Vorhandene Pocket-ID-Snapshots prüfen
+          ansible.builtin.command: >-
+            /usr/local/sbin/homelab-restic snapshots --json --latest 1
+            --host {{ backup_restic_host | quote }} --tag {{ backup_service | quote }}
+          register: pocket_id_snapshots
+          changed_when: false
+
+        - name: Pocket ID bei leerem Repository sofort sichern
+          ansible.builtin.systemd_service:
+            name: homelab-backup.service
+            state: started
+          when: not (pocket_id_snapshots.stdout | from_json)

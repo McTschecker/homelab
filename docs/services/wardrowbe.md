@@ -14,39 +14,56 @@ Zurück zur [Übersicht](../../README.md). LXC von OpenTofu ([proxmox-tofu.md](.
 
 ## Erste Einrichtung
 
-Reihenfolge: `tofu apply` → [Pocket ID](pocket-id.md#erste-einrichtung) (Playbook, Admin, OIDC-Client) → in `host_vars/wardrowbe.yml`
-`wardrowbe_oidc_client_id`, `wardrowbe_users` (E-Mail) und `wardrowbe_hermes_login` setzen → Playbook `wardrowbe`
-mit `-e homelab_bootstrap=true`. Das Playbook bricht bei verbliebenem `CHANGEME` ab.
-
-## Login-Modell
-
-Upstream zeigt im Browser **nur** Forward-Auth, sobald `FORWARD_AUTH_SECRET` gesetzt ist. OIDC läuft daneben nur für die Mobile-App.
-
-```mermaid
-flowchart LR
-  B[Browser im Tailnet] -->|Tailscale-User-Login| TS[tailscale serve]
-  M[Mobile-App] -->|OIDC, PKCE| P[Pocket ID]
-  M -->|/api/v1/, ohne Proxy-Header| C
-  H[Hermes] -->|X-Api-Key| TS
-  TS --> C[Caddy]
-  C -->|Remote-User/-Email + X-Forward-Auth-Secret| W[wardrowbe]
-```
-
-- **Browser im Tailnet:** automatischer Login mit der Tailscale-Identität, aber nur für Logins aus `wardrowbe_users`
-  (`host_vars/wardrowbe.yml`). `tailscale serve` setzt `Tailscale-User-Login` (und entfernt vom Client gesendete Kopien),
-  Caddy ordnet ihn der dort eingetragenen E-Mail zu (`Remote-User`/`Remote-Email` + `X-Forward-Auth-Secret`).
-  Nötig, weil Tailscale-Logins wie `name@github` keine E-Mail sind. Getaggte Geräte haben keine Identität.
-- **Mobile-App:** OIDC über den Pocket-ID-Public-Client; `/api/v1/`-Requests bekommen keine Proxy-Header. App und Browser
-  landen im selben Konto, wenn die **E-Mail in `wardrowbe_users` der Pocket-ID-E-Mail entspricht**.
-- **Hermes:** Header `X-Api-Key: <vault_wardrowbe_hermes_api_key>` (hermes-agent-1 ist getaggt: Tailscale-ACL muss tcp:443
-  auf den Server erlauben). Steht `wardrowbe_hermes_login` in `wardrowbe_users`, arbeitet Hermes in diesem Konto; ein
-  anderer Name (z.B. `hermes`) ergibt ein eigenes Hermes-Konto mit `wardrowbe_hermes_email`. Wardrowbe erlaubt nur
-  **eine** Proxy-Identität pro Konto, deshalb kann Hermes nicht als Zweitidentität in deinem Konto laufen.
-
-Token für Hermes holen (7 Tage gültig), dann `Authorization: Bearer $TOKEN` auf `/api/v1/*`:
+Nach dem Anlegen des CT zuerst [Pocket ID](pocket-id.md#erste-einrichtung) einrichten. Die öffentliche
+Client-ID in `host_vars/wardrowbe.yml` als `wardrowbe_oidc_client_id` eintragen. Für Hermes einen eigenen
+Login und eine eigene E-Mail reservieren. Dann die Secrets im Vault ergänzen und den CT einrichten.
 
 ```bash
-curl -sS -X POST https://wardrowbe.<tailnet>/api/v1/auth/sync -H "X-Api-Key: $KEY"   # -> access_token
+# Nur bei der Erstinstallation über den Proxmox-Sprungserver
+ansible-playbook site.yml --limit wardrowbe -e homelab_bootstrap=true
+# Spätere Änderungen über das Tailnet
+ansible-playbook playbooks/wardrowbe.yml
+```
+
+## Anmeldung
+
+Tailscale Serve stellt HTTPS bereit. Wer sich anmelden darf, wird am Client in Pocket ID festgelegt.
+Browser und App nutzen denselben öffentlichen Client mit PKCE und zwei registrierten Callback-URLs.
+Pocket ID muss die ID-Tokens dieses Clients mit **RS256** signieren.
+Die App erhält die Client-ID über `GET /api/v1/auth/config`. Der Browser startet den Login über NextAuth.
+
+[Wardrowbe](https://github.com/Anyesh/wardrowbe#authentication) beschreibt als Standard einen vertraulichen
+Web-Client. Falls der Tokenaustausch mit dem öffentlichen Client fehlschlägt, für den Web-Callback einen
+eigenen vertraulichen Client anlegen. Dann die bisherige ID in `wardrowbe_oidc_mobile_client_id` setzen,
+die neue Web-ID in `wardrowbe_oidc_client_id` und das Web-Secret über eine Vault-Variable in
+`wardrowbe_oidc_client_secret` einbinden. Der App-Client bleibt öffentlich.
+
+### Hermes
+
+Wardrowbe zeigt bei aktiviertem [Forward-Auth](https://github.com/Anyesh/wardrowbe/blob/main/docs/forward-auth.md)
+im Browser nur die Proxy-Anmeldung. Deshalb erhalten weder Frontend noch Haupt-Backend das Proxy-Secret.
+Nur für `POST /api/v1/auth/sync` mit passendem `X-Api-Key` setzt Caddy die feste Hermes-Identität und
+leitet an `hermes-auth` weiter. Dieser interne Dienst nutzt dasselbe Backend-Image, dieselbe Datenbank
+und denselben JWT-Signaturschlüssel. Er veröffentlicht keinen eigenen Host-Port. Caddy entfernt vom
+Client gelieferte Identitätsheader und reicht den API-Key nicht weiter.
+
+Hermes braucht TCP 443 in der Tailnet-ACL. Der Schlüssel liegt in `vault_wardrowbe_hermes_api_key`.
+Die E-Mail `wardrowbe_hermes_email` darf keinem persönlichen Pocket-ID-Konto gehören, da Wardrowbe
+Identitäten mit derselben verifizierten Adresse zusammenführen kann.
+
+### Funktion prüfen
+
+- Browser mit aktiver Tailscale-Verbindung öffnen, auf `/login` SSO wählen und den Passkey bestätigen.
+  Nach der Rückkehr muss der eigene Kleiderschrank erscheinen.
+- In der App dieselbe HTTPS-Basis-URL eintragen, Pocket ID bestätigen und dasselbe Konto prüfen.
+  Bei einer Proxy-Fehlermeldung muss `/api/v1/auth/config` für `forward_auth` den Wert `false` liefern.
+- Auf dem Hermes-Host mit gesetztem `KEY` und der Basis-URL in `URL` eine Sitzung prüfen.
+  Der erste Aufruf liefert das Token, weitere API-Aufrufe nutzen es als Bearer-Token.
+
+```bash
+TOKEN=$(curl -fsS -X POST "$URL/api/v1/auth/sync" -H "X-Api-Key: $KEY" | jq -er .access_token)
+curl -fsS "$URL/api/v1/auth/session" -H "Authorization: Bearer $TOKEN" | jq -r .email
+unset TOKEN
 ```
 
 ## Backup

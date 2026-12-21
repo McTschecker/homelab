@@ -27,28 +27,14 @@ wardrowbe_image_redis: "docker.io/library/redis:7-alpine"
 wardrowbe_image_caddy: "docker.io/library/caddy:2"
 
 # --- Login ------------------------------------------------------------------
-# Browser im Tailnet: automatisch mit der Tailscale-Identität (Forward-Auth über Caddy).
-# Mobile-App: OIDC über Pocket ID mit einem Public Client (PKCE, kein Secret), Redirect-URI
-#   https://wardrowbe.<tailnet>/api/v1/auth/mobile-callback
-# Damit App- und Browser-Login dasselbe Konto treffen, muss die E-Mail in Pocket ID
-# deinem Tailscale-Login entsprechen.
+# Pocket ID: ein öffentlicher Client mit PKCE und beiden Callback-URLs.
+# Siehe docs/services/pocket-id.md. Die App übernimmt standardmäßig dieselbe ID.
 wardrowbe_oidc_issuer_url: "https://pocket-id.{{ base_tailscale_tailnet }}"
-# Client-ID des Public Clients "wardrowbe" aus Pocket ID
 wardrowbe_oidc_client_id: "22c95095-1506-4080-be86-7e7154c0afa3"
+
+# Hermes hat ein eigenes Konto. Die Tailnet-ACL muss ihm TCP 443 erlauben.
 wardrowbe_forward_auth_secret: "{{ vault_wardrowbe_forward_auth_secret }}"
-
-# Browser-Anmeldung nur für diese Tailscale-Logins (Admin-Konsole -> Users). email = E-Mail
-# deines Pocket-ID-Kontos, damit Browser und App dasselbe wardrowbe-Konto nutzen.
-wardrowbe_users:
-  - login: Lisa
-    email: lisa@liblank.de
-    name: Lisa
-
-# --- Hermes-Agent (Header X-Api-Key) -------------------------------------------
-# hermes-agent-1 ist getaggt: Die Tailscale-ACL muss ihm tcp:443 auf wardrowbe erlauben.
 wardrowbe_hermes_api_key: "{{ vault_wardrowbe_hermes_api_key }}"
-# Login aus wardrowbe_users (z.B. McTschecker@github) = Hermes arbeitet in deinem Konto.
-# Anderer Name (z.B. hermes) = eigenes Hermes-Konto, dann wardrowbe_hermes_email setzen.
 wardrowbe_hermes_login: hermes
 wardrowbe_hermes_email: hermes@liblank.de
 
